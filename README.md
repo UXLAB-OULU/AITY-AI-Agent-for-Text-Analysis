@@ -23,10 +23,42 @@ src/
 ├── aity_desktop/   # the original Tkinter desktop app (Gemini + BERTs modes) — frozen, bug fixes only
 └── aity_web/       # the new multi-user web service — in development (FastAPI app planned in aity_web/api/)
 frontend/           # Vue 3 web frontend — planned
-tests/
+tests/              # tests for aity_web, the Ollama shim and live smoke tests
 ```
 
 `aity_desktop` is kept fully runnable but frozen until a further decision. The web service is built separately in `aity_web` and never imports `aity_desktop`. See `src/aity_desktop/README.md`.
+
+### `src/aity_web/`
+
+Dependencies point one way: `api` (planned) → `services` → `repositories` / `llm` → `models`. Services depend on the repository interfaces, never on SQLAlchemy.
+
+```
+src/aity_web/
+├── api/                    # FastAPI app, routers and request handling — planned (W4)
+├── config/                 # packaged config data: model catalogue (models.json), sustainability constants
+├── db/                     # async engine, table definitions, SQLAlchemy unit of work, migration runner
+│   └── migrations/
+│       └── versions/       # Alembic revisions (0001, 0002, ...)
+├── llm/                    # everything that talks to a language model
+│   ├── prompts/            # versioned prompt variants, defined in code
+│   └── providers/          # Gemini, OpenAI, Anthropic and Ollama adapters behind one interface
+├── models/                 # pydantic domain models and the API request/response bodies
+├── repositories/           # repository interfaces, the unit-of-work interface, in-memory fakes (tests only)
+│   └── sqlalchemy/         # Postgres implementations of the interfaces
+└── services/               # business logic: analysis, documents, sessions, API keys, caching, sustainability
+```
+
+### `tests/`
+
+```
+tests/
+├── aity_web/               # tests for src/aity_web and scripts/; no database or network needed
+├── db/                     # migrations and repositories on a real Postgres; opt-in (AITY_DB_TESTS=1)
+├── ollama_shim/            # tests for the Ollama estimation shim in docker/ollama/shim
+└── smoke/                  # live calls to the real providers with real keys; opt-in
+```
+
+`pytest` runs `tests/aity_web` and `tests/ollama_shim` by default (see `pytest.ini`).
 
 ## Documentation
 
