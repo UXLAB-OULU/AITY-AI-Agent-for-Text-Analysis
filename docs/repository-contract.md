@@ -8,4 +8,5 @@ Repositories are the only way services read or write stored data. Every implemen
 - **Who sets ids and times.** Users, sessions and credentials get their ids and timestamps from the repository. Documents and results arrive fully built.
 - **Cascading deletes.** Deleting a session or document removes what belongs to it. Deleting a result detaches copies that were served from it. Files on disk are not touched here.
 - **Errors.** `NotFoundError` for missing or foreign rows, `ConflictError` for duplicates or rows whose parent disappeared, `ValueError` for programming mistakes.
+- **Credentials.** Saving a key for a provider that already has one replaces it and keeps its creation time. Repositories store only the ciphertext and the key hint; they never see a plaintext key.
 - **Partial updates.** A marker value means "leave unchanged"; `None` is a real value that clears a field.

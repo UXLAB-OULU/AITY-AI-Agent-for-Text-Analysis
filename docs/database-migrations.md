@@ -14,7 +14,7 @@ Schema changes are managed with Alembic. The database address comes from the `AI
 3. Draft the migration, using the next number in sequence:
 
    ```
-   alembic revision --autogenerate -m "add user_api_keys" --rev-id 0002
+   alembic revision --autogenerate -m "short description" --rev-id 0003
    ```
 
    The file is written under `src/aity_web/db/migrations/versions/`.
@@ -32,4 +32,9 @@ An autogenerate run with no table changes produces an empty migration; delete it
 
 `python -m aity_web.db.migrate` runs the migrations from any folder (with `src` on the path). Pass `base` to go back to an empty database.
 
-The first migration creates the four base tables; see [database schema](database-schema.md).
+## History
+
+- `0001`: the four base tables (users, sessions, documents, analysis results).
+- `0002`: stored API keys and the logout timestamp on users.
+
+See [database schema](database-schema.md).
