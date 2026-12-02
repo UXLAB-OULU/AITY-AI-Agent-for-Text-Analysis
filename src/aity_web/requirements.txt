@@ -24,6 +24,12 @@ cryptography>=42
 libpass>=1.9.4
 bcrypt>=4.1
 
+# --- Web API (ADR-005): app server and login tokens ---
+fastapi>=0.115
+# [standard] adds uvloop/httptools and python-dotenv for --env-file
+uvicorn[standard]>=0.30
+PyJWT>=2.8
+
 # [crypto] pulls in cryptography so owner-password-only (AES) PDFs can be opened
 pypdf[crypto]>=5.0
 # iter_inner_content() (paragraphs and tables in order) needs 1.1+

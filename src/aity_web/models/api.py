@@ -1,9 +1,9 @@
-"""Request and response bodies for the session, document and analysis endpoints."""
+"""Request and response bodies for the API: errors, health, sessions, documents and analyses."""
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -18,6 +18,34 @@ from aity_web.models.sustainability import EstimateStatus, EstimationSource, Sus
 
 _REQUEST = ConfigDict(extra="forbid", frozen=True)
 _RESPONSE = ConfigDict(extra="forbid", frozen=True)
+
+
+# --- errors and health ---
+
+
+class ErrorDetail(BaseModel):
+    """Machine-readable code and a short, user-safe message."""
+
+    model_config = _RESPONSE
+
+    code: str
+    message: str
+
+
+class ErrorOut(BaseModel):
+    """The single error body of every route: {"error": {"code", "message"}}."""
+
+    model_config = _RESPONSE
+
+    error: ErrorDetail
+
+
+class HealthOut(BaseModel):
+    """Liveness answer."""
+
+    model_config = _RESPONSE
+
+    status: Literal["ok"]
 
 
 # --- sessions ---
@@ -169,6 +197,9 @@ __all__ = [
     "AnalysisCreate",
     "AnalysisResultOut",
     "DocumentOut",
+    "ErrorDetail",
+    "ErrorOut",
+    "HealthOut",
     "SessionCreate",
     "SessionOut",
     "SessionUpdate",
