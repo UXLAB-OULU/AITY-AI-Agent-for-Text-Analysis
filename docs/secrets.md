@@ -9,7 +9,7 @@ The web service needs two secrets at startup. Both are read from files, never fr
 
 ## Fail fast
 
-- The service refuses to start if either file is missing, unreadable, empty or malformed. There is no fallback to a test cipher or a generated key.
+- Both are loaded when the API starts (see [web API](web-api.md)). The service refuses to start if either file is missing, unreadable, empty or malformed. There is no fallback to a test cipher or a generated key.
 - Surrounding whitespace (such as the trailing newline from `echo`) is ignored.
 - Error messages name the file path and the reason, never the file's content.
 

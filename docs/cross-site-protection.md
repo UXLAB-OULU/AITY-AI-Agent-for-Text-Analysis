@@ -1,0 +1,22 @@
+# Cross-site protection
+
+The Vue frontend and the API are served from the same origin (nginx on Pouta; the Vite dev server proxies `/api` in development). The browser's same-origin rules therefore do most of the work, and there is no CORS by default.
+
+## Origin check
+
+Every POST, PUT, PATCH and DELETE request passes an Origin check before it reaches a route:
+
+- allowed if the browser marks it `Sec-Fetch-Site: same-origin`,
+- allowed if its `Origin` header equals the server's own origin, or one listed in `AITY_CORS_ORIGINS`,
+- allowed if it has neither header (curl, scripts and tests are not browsers),
+- refused with 403 `origin_check_failed` otherwise.
+
+This closes what the `SameSite=Lax` login cookie leaves open: requests from sibling subdomains, and login CSRF (a victim being logged into an attacker's account). GET requests are not checked, which is why no GET route may change state.
+
+Behind nginx, run uvicorn with proxy headers so the server knows its public scheme; browsers send `Sec-Fetch-Site` anyway, so same-origin requests pass either way.
+
+## CORS
+
+`AITY_CORS_ORIGINS` is empty by default. It takes a comma-separated list of exact origins (`https://ui.example.org`), never `*` and never a path. When set, those origins may call the API with credentials, and the Origin check trusts them too. It exists only for a future frontend on another origin.
+
+The Content Security Policy and other browser headers are set by nginx, not by the app (ADR-005 §6.6).

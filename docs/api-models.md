@@ -6,6 +6,8 @@ Request and response bodies for the web API are separate from the stored domain 
 
 | Action | Request | Response |
 |---|---|---|
+| Any error | none | the error body (see [API errors](api-errors.md)) |
+| Health check | none | `ok` |
 | Create session | name, optional description | the session |
 | Update session | any of name and description | the session |
 | Delete session | none | no content |

@@ -21,7 +21,7 @@ AITY – AI Agent for text analysis. AITY is a concept or project of automatic t
 ```
 src/
 ├── aity_desktop/   # the original Tkinter desktop app (Gemini + BERTs modes) — frozen, bug fixes only
-└── aity_web/       # the new multi-user web service — in development (FastAPI app planned in aity_web/api/)
+└── aity_web/       # the new multi-user web service — in development (FastAPI app in aity_web/api/)
 frontend/           # Vue 3 web frontend — planned
 tests/              # tests for aity_web, the Ollama shim and live smoke tests
 ```
@@ -30,11 +30,11 @@ tests/              # tests for aity_web, the Ollama shim and live smoke tests
 
 ### `src/aity_web/`
 
-Dependencies point one way: `api` (planned) → `services` → `repositories` / `llm` → `models`. Services depend on the repository interfaces, never on SQLAlchemy.
+Dependencies point one way: `api` → `services` → `repositories` / `llm` → `models`. Services depend on the repository interfaces, never on SQLAlchemy.
 
 ```
 src/aity_web/
-├── api/                    # FastAPI app, routers and request handling — planned (W4)
+├── api/                    # FastAPI app: settings, startup, middleware, error handlers, /api/v1 routes
 ├── config/                 # packaged config data: model catalogue (models.json), sustainability constants
 ├── db/                     # async engine, table definitions, SQLAlchemy unit of work, migration runner
 │   └── migrations/
@@ -82,6 +82,11 @@ Design notes live in [`docs/`](docs/), one note per aspect. Code docstrings only
 - [Model catalogue](docs/model-catalog.md)
 - [Model list fetching](docs/model-list-fetching.md)
 - [Ollama estimation shim](docs/ollama-shim.md)
+
+**Web API**
+- [Web API](docs/web-api.md)
+- [API errors](docs/api-errors.md)
+- [Cross-site protection](docs/cross-site-protection.md)
 
 **Data and storage**
 - [Database layer](docs/database-layer.md)
