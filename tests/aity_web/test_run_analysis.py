@@ -274,7 +274,7 @@ async def test_missing_key(tmp_path):
 
 async def test_unreadable_stored_key(world):
     async with world.store.uow_factory() as uow:
-        await uow.credentials.upsert(user_id=world.alice.id, provider="gemini", ciphertext=b"junk")
+        await uow.credentials.upsert(user_id=world.alice.id, provider="gemini", ciphertext=b"junk", key_hint="junk")
         await uow.commit()
     with pytest.raises(StoredKeyUnreadableError):
         await world.run()

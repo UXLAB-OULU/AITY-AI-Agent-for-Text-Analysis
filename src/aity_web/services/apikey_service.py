@@ -7,11 +7,18 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from aity_web.models.user_api_key import CLOUD_PROVIDER_NAMES, CloudProviderName
+from aity_web.models.user_api_key import CLOUD_PROVIDER_NAMES, CloudProviderName, UserApiKey
 from aity_web.services._common import UowFactory
 from aity_web.services.crypto import Cipher, CipherError
 
 API_KEY_MAX = 512
+
+# key_hint rule (ADR-005 §6.1): first 8 + last 4 characters; keys shorter than
+# HINT_FULL_MIN keep only the last 4, so a hint never shows half of a short key.
+HINT_HEAD = 8
+HINT_TAIL = 4
+HINT_FULL_MIN = 24
+MASK_GAP = "\u2026"  # "…"
 
 
 # --- errors ---
@@ -41,8 +48,17 @@ class ApiKeyInfo:
     """What the API may show about a stored key: never the key itself."""
 
     provider: CloudProviderName
+    mask: str  # e.g. "sk-proj-…xyz9", built from key_hint
     created_at: datetime
     updated_at: datetime
+
+    @classmethod
+    def from_row(cls, row: UserApiKey) -> ApiKeyInfo:
+        """Build the info from a stored row without decrypting it."""
+        return cls(
+            provider=row.provider, mask=mask_api_key(row.key_hint),
+            created_at=row.created_at, updated_at=row.updated_at,
+        )
 
 
 class ApiKeyService:
@@ -68,10 +84,10 @@ class ApiKeyService:
         ciphertext = self._cipher.encrypt(payload)
         async with self._uow_factory() as uow:
             row = await uow.credentials.upsert(
-                user_id=user_id, provider=provider, ciphertext=ciphertext
+                user_id=user_id, provider=provider, ciphertext=ciphertext, key_hint=key_hint(key)
             )
             await uow.commit()
-        return ApiKeyInfo(provider=row.provider, created_at=row.created_at, updated_at=row.updated_at)
+        return ApiKeyInfo.from_row(row)
 
     async def get_key(self, *, user_id: UUID, provider: str) -> str | None:
         """Return the plaintext key, or None if none is stored."""
@@ -83,13 +99,10 @@ class ApiKeyService:
         return self._open(row.ciphertext, provider)
 
     async def list_keys(self, *, user_id: UUID) -> list[ApiKeyInfo]:
-        """List which providers have a stored key, without decrypting anything."""
+        """List the user's stored keys as masks, without decrypting anything."""
         async with self._uow_factory() as uow:
             rows = await uow.credentials.list(user_id=user_id)
-        return [
-            ApiKeyInfo(provider=r.provider, created_at=r.created_at, updated_at=r.updated_at)
-            for r in rows
-        ]
+        return [ApiKeyInfo.from_row(r) for r in rows]
 
     async def delete_key(self, *, user_id: UUID, provider: str) -> None:
         """Delete the user's key for a provider."""
@@ -110,6 +123,20 @@ class ApiKeyService:
         if not _payload_ok(payload, provider):
             raise unreadable
         return payload["apiKey"]
+
+
+def key_hint(api_key: str) -> str:
+    """Return the plaintext hint stored with a key: first 8 + last 4 characters, or the last 4 of a short key."""
+    if len(api_key) >= HINT_FULL_MIN:
+        return api_key[:HINT_HEAD] + api_key[-HINT_TAIL:]
+    return api_key[-HINT_TAIL:]
+
+
+def mask_api_key(hint: str) -> str:
+    """Turn a stored key_hint into the display mask; works on the hint only, never decrypts."""
+    if len(hint) == HINT_HEAD + HINT_TAIL:
+        return hint[:HINT_HEAD] + MASK_GAP + hint[HINT_HEAD:]
+    return MASK_GAP + hint
 
 
 def _payload_ok(payload: object, provider: str) -> bool:
@@ -157,4 +184,6 @@ __all__ = [
     "InvalidApiKeyError",
     "StoredKeyUnreadableError",
     "UnsupportedKeyProviderError",
+    "key_hint",
+    "mask_api_key",
 ]

@@ -26,3 +26,4 @@ class User(BaseModel):
     username: Username
     password_hash: str = Field(min_length=1, repr=False)  # bcrypt hash (W4)
     created_at: UtcDatetime
+    tokens_valid_after: UtcDatetime | None = None  # set by logout; None = never logged out

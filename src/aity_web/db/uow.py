@@ -7,10 +7,10 @@ from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from aity_web.models import CloudProviderName, UserApiKey
-from aity_web.repositories.base import CredentialRepository, UnitOfWork
+from aity_web.repositories.base import UnitOfWork
 from aity_web.repositories.sqlalchemy import (
     SqlAlchemyAnalysisRepository,
+    SqlAlchemyCredentialRepository,
     SqlAlchemyDocumentRepository,
     SqlAlchemySessionRepository,
     SqlAlchemyUserRepository,
@@ -22,32 +22,6 @@ Clock = Callable[[], datetime]
 def utc_now() -> datetime:
     """Return the current time in UTC."""
     return datetime.now(timezone.utc)
-
-
-class _CredentialsNotYetAvailable(CredentialRepository):
-    """Placeholder credential repository that fails loudly until the key table exists."""
-
-    def _fail(self):
-        """Raise NotImplementedError for every credential operation."""
-        raise NotImplementedError(
-            "CredentialRepository has no PostgreSQL implementation until W4 (ADR-005)"
-        )
-
-    async def upsert(self, *, user_id, provider: CloudProviderName, ciphertext: bytes) -> UserApiKey:
-        """Not available yet; always fails."""
-        self._fail()
-
-    async def get(self, *, user_id, provider: CloudProviderName) -> UserApiKey | None:
-        """Not available yet; always fails."""
-        self._fail()
-
-    async def list(self, *, user_id) -> list[UserApiKey]:
-        """Not available yet; always fails."""
-        self._fail()
-
-    async def delete(self, *, user_id, provider: CloudProviderName) -> None:
-        """Not available yet; always fails."""
-        self._fail()
 
 
 class SqlAlchemyUnitOfWork(UnitOfWork):
@@ -64,7 +38,7 @@ class SqlAlchemyUnitOfWork(UnitOfWork):
         self.sessions = SqlAlchemySessionRepository(self)
         self.documents = SqlAlchemyDocumentRepository(self)
         self.analyses = SqlAlchemyAnalysisRepository(self)
-        self.credentials = _CredentialsNotYetAvailable()
+        self.credentials = SqlAlchemyCredentialRepository(self)
 
     def _active_session(self) -> AsyncSession:
         """Return the open session, or raise if used outside the async with block."""

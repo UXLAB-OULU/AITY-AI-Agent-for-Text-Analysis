@@ -13,11 +13,17 @@ from aity_web.repositories import NotFoundError
 from aity_web.repositories.memory import InMemoryStore
 from aity_web.services.apikey_service import (
     API_KEY_MAX,
+    HINT_HEAD,
+    HINT_TAIL,
+    ApiKeyInfo,
     ApiKeyService,
     InvalidApiKeyError,
     StoredKeyUnreadableError,
     UnsupportedKeyProviderError,
+    key_hint,
+    mask_api_key,
 )
+from aity_web.models.user_api_key import KEY_HINT_MAX
 from aity_web.services.crypto import Cipher, CipherError, FernetCipher
 
 KEY = "sk-test-0123456789abcdef"
@@ -96,6 +102,7 @@ async def test_list_shows_providers_only(store, service):
     await service.set_key(user_id=alice.id, provider="anthropic", api_key="other-key")
     infos = await service.list_keys(user_id=alice.id)
     assert [i.provider for i in infos] == ["anthropic", "openai"]
+    assert [i.mask for i in infos] == ["\u2026-key", "sk-test-\u2026cdef"]
     assert KEY not in repr(infos)
 
 
@@ -156,7 +163,7 @@ async def test_ciphertext_moved_to_another_provider_is_refused(store, service):
     await service.set_key(user_id=alice.id, provider="openai", api_key=KEY)
     ct = await stored_ciphertext(store, alice.id, "openai")
     async with store.uow_factory() as uow:
-        await uow.credentials.upsert(user_id=alice.id, provider="anthropic", ciphertext=ct)
+        await uow.credentials.upsert(user_id=alice.id, provider="anthropic", ciphertext=ct, key_hint="hint")
         await uow.commit()
     with pytest.raises(StoredKeyUnreadableError) as info:
         await service.get_key(user_id=alice.id, provider="anthropic")
@@ -169,7 +176,7 @@ async def test_ciphertext_moved_to_another_provider_is_refused(store, service):
 async def test_unreadable_payloads(store, service, cipher, payload):
     alice = await add_user(store)
     async with store.uow_factory() as uow:
-        await uow.credentials.upsert(user_id=alice.id, provider="openai", ciphertext=cipher.encrypt(payload))
+        await uow.credentials.upsert(user_id=alice.id, provider="openai", ciphertext=cipher.encrypt(payload), key_hint="hint")
         await uow.commit()
     with pytest.raises(StoredKeyUnreadableError):
         await service.get_key(user_id=alice.id, provider="openai")
@@ -196,7 +203,7 @@ async def test_optional_payload_fields_are_accepted(store, service, cipher, extr
     alice = await add_user(store)
     payload = json.dumps({"apiKey": KEY, "provider": "openai", **extra_fields}).encode()
     async with store.uow_factory() as uow:
-        await uow.credentials.upsert(user_id=alice.id, provider="openai", ciphertext=cipher.encrypt(payload))
+        await uow.credentials.upsert(user_id=alice.id, provider="openai", ciphertext=cipher.encrypt(payload), key_hint="hint")
         await uow.commit()
     assert await service.get_key(user_id=alice.id, provider="openai") == KEY
 
@@ -210,7 +217,7 @@ async def test_optional_payload_fields_with_wrong_types_are_refused(store, servi
     alice = await add_user(store)
     payload = json.dumps({"apiKey": KEY, "provider": "openai", **extra_fields}).encode()
     async with store.uow_factory() as uow:
-        await uow.credentials.upsert(user_id=alice.id, provider="openai", ciphertext=cipher.encrypt(payload))
+        await uow.credentials.upsert(user_id=alice.id, provider="openai", ciphertext=cipher.encrypt(payload), key_hint="hint")
         await uow.commit()
     with pytest.raises(StoredKeyUnreadableError):
         await service.get_key(user_id=alice.id, provider="openai")
@@ -220,3 +227,68 @@ def test_repr_has_no_secrets(store):
     key = Fernet.generate_key()
     text = repr(ApiKeyService(store.uow_factory, FernetCipher(key)))
     assert "FernetCipher" in text and key.decode() not in text
+
+
+# --- key_hint and mask -------------------------------------------------------------
+
+OPENAI_LIKE = "sk-proj-" + "A" * 40 + "xyz9"
+
+
+@pytest.mark.parametrize(
+    "key, hint, mask",
+    [
+        (OPENAI_LIKE, "sk-proj-xyz9", "sk-proj-\u2026xyz9"),
+        ("AIzaSyB1" + "q" * 27 + "k9Qx", "AIzaSyB1k9Qx", "AIzaSyB1\u2026k9Qx"),
+        ("x" * 20 + "abcd", "xxxxxxxxabcd", "xxxxxxxx\u2026abcd"),  # 24 chars: full hint
+        ("x" * 19 + "abcd", "abcd", "\u2026abcd"),  # 23 chars: last 4 only
+        ("short-key", "-key", "\u2026-key"),
+        ("ab", "ab", "\u2026ab"),
+    ],
+)
+def test_key_hint_rule_and_mask(key, hint, mask):
+    assert key_hint(key) == hint
+    assert mask_api_key(hint) == mask
+    assert len(hint) <= KEY_HINT_MAX
+
+
+def test_hint_never_shows_half_of_a_short_key():
+    for n in range(1, 24):
+        assert len(key_hint("k" * n)) <= min(n, HINT_TAIL)
+
+
+def test_hint_width_matches_the_column():
+    assert HINT_HEAD + HINT_TAIL == KEY_HINT_MAX
+
+
+@pytest.mark.asyncio
+async def test_set_key_stores_hint_and_returns_mask(store, service):
+    alice = await add_user(store)
+    info = await service.set_key(user_id=alice.id, provider="openai", api_key=f" {OPENAI_LIKE} ")
+    assert info == ApiKeyInfo(
+        provider="openai", mask="sk-proj-\u2026xyz9",
+        created_at=info.created_at, updated_at=info.updated_at,
+    )
+    async with store.uow_factory() as uow:
+        row = await uow.credentials.get(user_id=alice.id, provider="openai")
+    assert row.key_hint == "sk-proj-xyz9"
+    await service.set_key(user_id=alice.id, provider="openai", api_key="replaced-1234")
+    assert [i.mask for i in await service.list_keys(user_id=alice.id)] == ["\u20261234"]
+
+
+class NoDecrypt:
+    """Cipher that fails the test if anything is decrypted."""
+
+    def encrypt(self, plaintext: bytes) -> bytes:
+        return b"t:" + plaintext[::-1]
+
+    def decrypt(self, ciphertext: bytes) -> bytes:
+        raise AssertionError("list_keys must not decrypt")
+
+
+@pytest.mark.asyncio
+async def test_list_keys_never_decrypts(store):
+    alice = await add_user(store)
+    service = ApiKeyService(store.uow_factory, NoDecrypt())
+    await service.set_key(user_id=alice.id, provider="gemini", api_key=OPENAI_LIKE)
+    infos = await service.list_keys(user_id=alice.id)
+    assert [i.mask for i in infos] == ["sk-proj-\u2026xyz9"]

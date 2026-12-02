@@ -159,12 +159,12 @@ def test_document_rejects_invalid(kw):
 
 def api_key(**kw):
     return UserApiKey(**{"user_id": UID, "provider": "openai", "ciphertext": b"gAAAAA-secret",
-                         "created_at": T0, "updated_at": T1, **kw})
+                         "key_hint": "sk-proj-xyz9", "created_at": T0, "updated_at": T1, **kw})
 
 
 def test_api_key_valid_and_ciphertext_hidden_from_repr():
     k = api_key()
-    assert "secret" not in repr(k)
+    assert "secret" not in repr(k) and "xyz9" not in repr(k)
 
 
 def test_cloud_providers_are_the_byok_ones():
@@ -174,7 +174,8 @@ def test_cloud_providers_are_the_byok_ones():
 
 
 @pytest.mark.parametrize(
-    "kw", [{"provider": "ollama"}, {"ciphertext": b""}, {"updated_at": T0 - timedelta(1)}]
+    "kw", [{"provider": "ollama"}, {"ciphertext": b""}, {"updated_at": T0 - timedelta(1)},
+           {"key_hint": ""}, {"key_hint": "x" * 13}],
 )
 def test_api_key_rejects_invalid(kw):
     with pytest.raises(ValidationError):

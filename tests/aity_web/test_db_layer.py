@@ -75,8 +75,21 @@ def test_make_engine_does_not_connect():
 # --- tables ---------------------------------------------------------------------
 
 
-def test_w3_tables_only():
-    assert set(metadata.tables) == {"users", "sessions", "documents", "analysis_results"}
+def test_tables():
+    assert set(metadata.tables) == {
+        "users", "sessions", "documents", "analysis_results", "user_api_keys"
+    }
+
+
+def test_user_api_keys_layout():
+    t = metadata.tables["user_api_keys"]
+    assert [c.name for c in t.primary_key] == ["id"]
+    uniques = {c.name: [col.name for col in c.columns] for c in t.constraints
+               if type(c).__name__ == "UniqueConstraint"}
+    assert uniques == {"uq_user_api_keys_user_provider": ["user_id", "provider"]}
+    assert type(t.c.ciphertext.type).__name__ == "LargeBinary"
+    assert not t.c.key_hint.nullable
+    assert metadata.tables["users"].c.tokens_valid_after.nullable
 
 
 def test_planned_indexes():
@@ -122,11 +135,10 @@ async def test_unit_of_work_cannot_be_entered_twice():
                 pass
 
 
-@pytest.mark.asyncio
-async def test_credentials_wait_for_w4():
-    async with _uow() as uow:
-        with pytest.raises(NotImplementedError, match="W4"):
-            await uow.credentials.get(user_id=uuid4(), provider="openai")
+def test_uow_has_the_sql_credential_repository():
+    from aity_web.repositories.sqlalchemy import SqlAlchemyCredentialRepository
+
+    assert isinstance(_uow().credentials, SqlAlchemyCredentialRepository)
 
 
 # --- AnalysisResult <-> row ------------------------------------------------------------

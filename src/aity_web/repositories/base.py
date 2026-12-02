@@ -156,9 +156,9 @@ class CredentialRepository(ABC):
 
     @abstractmethod
     async def upsert(
-        self, *, user_id: UUID, provider: CloudProviderName, ciphertext: bytes
+        self, *, user_id: UUID, provider: CloudProviderName, ciphertext: bytes, key_hint: str
     ) -> UserApiKey:
-        """Insert or replace the stored ciphertext for a provider."""
+        """Insert or replace the ciphertext and key hint for a provider; NotFoundError for an unknown user."""
 
     @abstractmethod
     async def get(self, *, user_id: UUID, provider: CloudProviderName) -> UserApiKey | None:
@@ -170,7 +170,7 @@ class CredentialRepository(ABC):
 
     @abstractmethod
     async def delete(self, *, user_id: UUID, provider: CloudProviderName) -> None:
-        """Delete the stored key for a provider."""
+        """Delete the stored key for a provider; NotFoundError if there is none."""
 
 
 # --- unit of work ---

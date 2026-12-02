@@ -26,7 +26,7 @@ from __future__ import annotations
 import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
@@ -58,25 +58,19 @@ class Backend:
     name: str
     uow: Callable[[], UnitOfWork]
     clock: FakeClock
-    features: frozenset[str] = field(default_factory=frozenset)
-
-
-def requires(be: Backend, feature: str) -> None:
-    if feature not in be.features:
-        pytest.skip(f"{be.name}: no {feature} table until W4 (ADR-005)")
 
 
 @asynccontextmanager
 async def _memory_backend() -> AsyncIterator[Backend]:
     clock = FakeClock()
-    yield Backend("memory", InMemoryStore(clock=clock).uow_factory, clock, frozenset({"credentials"}))
+    yield Backend("memory", InMemoryStore(clock=clock).uow_factory, clock)
 
 
 # --- PostgreSQL (opt-in) ------------------------------------------------------------
 
 DB_TESTS = os.environ.get("AITY_DB_TESTS") == "1"
 DEFAULT_TEST_DATABASE_URL = "postgresql://aity:aity-dev@127.0.0.1:5432/aity_test"
-_TABLES = "analysis_results, documents, sessions, users"
+_TABLES = "user_api_keys, analysis_results, documents, sessions, users"
 
 
 def postgres_test_url() -> str:
@@ -467,18 +461,25 @@ async def test_analysis_delete_clears_served_from_on_copies(world):
 
 
 async def test_credential_upsert_get_list_delete(backend):
-    requires(backend, "credentials")
     uid = await make_user(backend)
     async with backend.uow() as uow:
         assert await uow.credentials.get(user_id=uid, provider="gemini") is None
-        first = await uow.credentials.upsert(user_id=uid, provider="gemini", ciphertext=b"c1")
-        second = await uow.credentials.upsert(user_id=uid, provider="gemini", ciphertext=b"c2")
-        assert second.ciphertext == b"c2"
+        first = await uow.credentials.upsert(
+            user_id=uid, provider="gemini", ciphertext=b"c1", key_hint="AIzaSyB1k9Qx"
+        )
+        second = await uow.credentials.upsert(
+            user_id=uid, provider="gemini", ciphertext=b"c2", key_hint="9Qx2"
+        )
+        assert (second.ciphertext, second.key_hint) == (b"c2", "9Qx2")
         assert second.created_at == first.created_at and second.updated_at > first.updated_at
-        await uow.credentials.upsert(user_id=uid, provider="anthropic", ciphertext=b"c3")
+        await uow.credentials.upsert(user_id=uid, provider="openai", ciphertext=b"c4", key_hint="o")
+        await uow.credentials.upsert(user_id=uid, provider="anthropic", ciphertext=b"c3", key_hint="a")
         await uow.commit()
     async with backend.uow() as uow:
-        assert [k.provider for k in await uow.credentials.list(user_id=uid)] == ["anthropic", "gemini"]
+        assert await uow.credentials.get(user_id=uid, provider="gemini") == second
+        assert [k.provider for k in await uow.credentials.list(user_id=uid)] == [
+            "anthropic", "gemini", "openai"
+        ]
         await uow.credentials.delete(user_id=uid, provider="gemini")
         assert await uow.credentials.get(user_id=uid, provider="gemini") is None
         with pytest.raises(NotFoundError):
@@ -486,21 +487,52 @@ async def test_credential_upsert_get_list_delete(backend):
 
 
 async def test_credential_for_unknown_user_not_found(backend):
-    requires(backend, "credentials")
     async with backend.uow() as uow:
         with pytest.raises(NotFoundError):
-            await uow.credentials.upsert(user_id=uuid4(), provider="openai", ciphertext=b"c")
+            await uow.credentials.upsert(
+                user_id=uuid4(), provider="openai", ciphertext=b"c", key_hint="h"
+            )
 
 
 async def test_credentials_are_per_user(backend):
-    requires(backend, "credentials")
     alice, bob = await make_user(backend, "alice"), await make_user(backend, "bob")
     async with backend.uow() as uow:
-        await uow.credentials.upsert(user_id=alice, provider="openai", ciphertext=b"a")
+        await uow.credentials.upsert(user_id=alice, provider="openai", ciphertext=b"a", key_hint="h")
         assert await uow.credentials.get(user_id=bob, provider="openai") is None
         assert await uow.credentials.list(user_id=bob) == []
         with pytest.raises(NotFoundError):
             await uow.credentials.delete(user_id=bob, provider="openai")
+
+
+async def test_credential_ciphertext_is_kept_byte_for_byte(backend):
+    uid = await make_user(backend)
+    blob = bytes(range(256))  # not text: BYTEA, not a string column
+    async with backend.uow() as uow:
+        await uow.credentials.upsert(user_id=uid, provider="openai", ciphertext=blob, key_hint="h")
+        await uow.commit()
+    async with backend.uow() as uow:
+        assert (await uow.credentials.get(user_id=uid, provider="openai")).ciphertext == blob
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [{"provider": "ollama"}, {"ciphertext": b""}, {"key_hint": ""}, {"key_hint": "x" * 13}],
+)
+async def test_credential_upsert_rejects_invalid_values(backend, kw):
+    uid = await make_user(backend)
+    args = {"provider": "openai", "ciphertext": b"c", "key_hint": "h", **kw}
+    async with backend.uow() as uow:
+        with pytest.raises(ValueError):
+            await uow.credentials.upsert(user_id=uid, **args)
+        assert await uow.credentials.list(user_id=uid) == []
+
+
+async def test_credential_upsert_is_not_visible_before_commit(backend):
+    uid = await make_user(backend)
+    async with backend.uow() as uow:
+        await uow.credentials.upsert(user_id=uid, provider="openai", ciphertext=b"c", key_hint="h")
+    async with backend.uow() as uow:
+        assert await uow.credentials.get(user_id=uid, provider="openai") is None
 
 
 # --- ownership: another user's ids behave exactly like missing ids ----------------------------

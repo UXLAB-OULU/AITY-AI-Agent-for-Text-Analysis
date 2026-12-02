@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     SmallInteger,
     String,
@@ -25,6 +26,7 @@ from aity_web.llm.types import PROVIDER_NAMES
 from aity_web.models.document import FILENAME_MAX
 from aity_web.models.session import SESSION_DESCRIPTION_MAX, SESSION_NAME_MAX
 from aity_web.models.user import USERNAME_MAX
+from aity_web.models.user_api_key import CLOUD_PROVIDER_NAMES, KEY_HINT_MAX
 
 NAME_MAX = 200  # models._types.Name: model ids, prompt variant names
 
@@ -48,6 +50,8 @@ users = Table(
     Column("username", String(USERNAME_MAX), nullable=False),
     Column("password_hash", Text, nullable=False),
     Column("created_at", _tz(), nullable=False),
+    # logout (ADR-005): tokens issued before this are rejected; NULL = no logout yet
+    Column("tokens_valid_after", _tz(), nullable=True),
     UniqueConstraint("username", name="uq_users_username"),  # case-sensitive
     CheckConstraint("username ~ '^[A-Za-z0-9]+$'", name="ck_users_username_chars"),
 )
@@ -189,4 +193,29 @@ Index(
     "ix_analysis_results_served_from",
     analysis_results.c.served_from_analysis_id,
     postgresql_where=analysis_results.c.served_from_analysis_id.isnot(None),
+)
+
+# BYOK keys (ADR-005): one Fernet token per user and cloud provider
+user_api_keys = Table(
+    "user_api_keys",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column(
+        "user_id", Uuid,
+        ForeignKey("users.id", name="fk_user_api_keys_user", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("provider", String(16), nullable=False),
+    Column("ciphertext", LargeBinary, nullable=False),
+    # plaintext: lets the list endpoint show a mask without decrypting
+    Column("key_hint", Text, nullable=False),
+    Column("created_at", _tz(), nullable=False),
+    Column("updated_at", _tz(), nullable=False),
+    UniqueConstraint("user_id", "provider", name="uq_user_api_keys_user_provider"),
+    CheckConstraint(_in("provider", CLOUD_PROVIDER_NAMES), name="ck_user_api_keys_provider"),
+    CheckConstraint("octet_length(ciphertext) >= 1", name="ck_user_api_keys_ciphertext"),
+    CheckConstraint(
+        f"char_length(key_hint) BETWEEN 1 AND {KEY_HINT_MAX}", name="ck_user_api_keys_key_hint"
+    ),
+    CheckConstraint("updated_at >= created_at", name="ck_user_api_keys_times"),
 )

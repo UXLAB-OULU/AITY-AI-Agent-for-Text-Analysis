@@ -12,6 +12,8 @@ from aity_web.models._types import DOMAIN_CONFIG, UtcDatetime
 CloudProviderName = Literal["gemini", "openai", "anthropic"]
 CLOUD_PROVIDER_NAMES: tuple[str, ...] = get_args(CloudProviderName)
 
+KEY_HINT_MAX = 12  # first 8 + last 4 characters (ADR-005 §6.1)
+
 
 class UserApiKey(BaseModel):
     """One encrypted API key per user and cloud provider."""
@@ -20,6 +22,7 @@ class UserApiKey(BaseModel):
     user_id: UUID
     provider: CloudProviderName
     ciphertext: bytes = Field(min_length=1, repr=False) # ApiKeyService will encrypts and decrypts, the repositories nerver see a plaintext key.
+    key_hint: str = Field(min_length=1, max_length=KEY_HINT_MAX, repr=False)  # plaintext, for the mask
     created_at: UtcDatetime
     updated_at: UtcDatetime
 

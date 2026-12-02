@@ -290,14 +290,14 @@ class InMemoryCredentialRepository(_Repo, CredentialRepository):
     """In-memory CredentialRepository."""
 
     async def upsert(
-        self, *, user_id: UUID, provider: CloudProviderName, ciphertext: bytes
+        self, *, user_id: UUID, provider: CloudProviderName, ciphertext: bytes, key_hint: str
     ) -> UserApiKey:
-        """Insert or replace the stored ciphertext for a provider."""
+        """Insert or replace the ciphertext and key hint for a provider."""
         self._require_user(user_id)
         now = self._now()
         old = self._s.credentials.get((user_id, provider))
         row = UserApiKey(
-            user_id=user_id, provider=provider, ciphertext=ciphertext,
+            user_id=user_id, provider=provider, ciphertext=ciphertext, key_hint=key_hint,
             created_at=old.created_at if old else now, updated_at=now,
         )
         self._s.credentials[(user_id, row.provider)] = row

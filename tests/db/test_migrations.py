@@ -27,9 +27,10 @@ from sqlalchemy.exc import IntegrityError
 
 from aity_web.db import make_engine, metadata
 from aity_web.db.migrate import alembic_config, downgrade, upgrade
-from aity_web.db.tables import documents, sessions, users
+from aity_web.db.tables import documents, sessions, user_api_keys, users
 
-APP_TABLES = {"users", "sessions", "documents", "analysis_results"}
+APP_TABLES = {"users", "sessions", "documents", "analysis_results", "user_api_keys"}
+HEAD = "0002"
 T0 = datetime(2026, 11, 25, 10, 0, tzinfo=timezone.utc)
 
 
@@ -76,8 +77,8 @@ def at_head(db_url):
 
 def test_single_linear_history():
     script = ScriptDirectory.from_config(alembic_config())
-    assert script.get_heads() == ["0001"]
-    assert [r.revision for r in script.walk_revisions()] == ["0001"]
+    assert script.get_heads() == [HEAD]
+    assert [r.revision for r in script.walk_revisions()] == ["0002", "0001"]
 
 
 def test_upgrade_downgrade_upgrade(at_head):
@@ -88,13 +89,13 @@ def test_upgrade_downgrade_upgrade(at_head):
 
     upgrade(url)
     assert APP_TABLES <= _tables(url)
-    assert _current(url) == "0001"
+    assert _current(url) == HEAD
 
     downgrade(url)
     assert _tables(url) - {"alembic_version"} == set()
 
     upgrade(url)
-    assert _current(url) == "0001"
+    assert _current(url) == HEAD
 
 
 def test_migrated_schema_matches_metadata(at_head):
@@ -112,7 +113,7 @@ def test_database_refuses_cross_user_rows(at_head):
     alice, bob, sid = uuid4(), uuid4(), uuid4()
 
     async def go(conn):
-        await conn.execute(text("TRUNCATE analysis_results, documents, sessions, users CASCADE"))
+        await conn.execute(text("TRUNCATE users CASCADE"))
         await conn.execute(insert(users), [
             {"id": alice, "username": "alice", "password_hash": "h", "created_at": T0},
             {"id": bob, "username": "bob", "password_hash": "h", "created_at": T0},
@@ -134,6 +135,63 @@ def test_database_refuses_cross_user_rows(at_head):
                 id=uuid4(), username="alice", password_hash="h", created_at=T0))
         await conn.rollback()
         await conn.execute(text("TRUNCATE users CASCADE"))
+        await conn.commit()
+
+    _run(go, url)
+
+
+def _columns(url, table) -> set[str]:
+    async def go(conn):
+        return {c["name"] for c in await conn.run_sync(lambda c: inspect(c).get_columns(table))}
+
+    return _run(go, url)
+
+
+def test_0002_down_and_up_keeps_0001(at_head):
+    """Stepping 0002 down drops only its own table and column."""
+    url = at_head
+    upgrade(url)
+    downgrade(url, "0001")
+    assert _current(url) == "0001"
+    assert "user_api_keys" not in _tables(url)
+    assert "tokens_valid_after" not in _columns(url, "users")
+    assert {"users", "sessions", "documents", "analysis_results"} <= _tables(url)
+    upgrade(url)
+    assert "tokens_valid_after" in _columns(url, "users")
+    assert _diff(url) == []
+
+
+def test_database_refuses_bad_api_key_rows(at_head):
+    """One key per user and provider, no ollama row, and keys go with their user."""
+    url = at_head
+    upgrade(url)
+    alice = uuid4()
+
+    def key(**kw):
+        return {"id": uuid4(), "user_id": alice, "provider": "openai", "ciphertext": b"gAAAA",
+                "key_hint": "sk-proj-xyz9", "created_at": T0, "updated_at": T0, **kw}
+
+    async def go(conn):
+        await conn.execute(text("TRUNCATE users CASCADE"))
+        await conn.execute(insert(users).values(
+            id=alice, username="alice", password_hash="h", created_at=T0))
+        await conn.execute(insert(user_api_keys).values(**key()))
+        await conn.commit()
+
+        for row, name in [
+            (key(), "uq_user_api_keys_user_provider"),
+            (key(provider="ollama"), "ck_user_api_keys_provider"),
+            (key(provider="gemini", key_hint=""), "ck_user_api_keys_key_hint"),
+            (key(provider="gemini", ciphertext=b""), "ck_user_api_keys_ciphertext"),
+            (key(provider="gemini", user_id=uuid4()), "fk_user_api_keys_user"),
+        ]:
+            with pytest.raises(IntegrityError, match=name):
+                await conn.execute(insert(user_api_keys).values(**row))
+            await conn.rollback()
+
+        await conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": alice})
+        left = (await conn.execute(text("SELECT count(*) FROM user_api_keys"))).scalar_one()
+        assert left == 0  # ON DELETE CASCADE
         await conn.commit()
 
     _run(go, url)
