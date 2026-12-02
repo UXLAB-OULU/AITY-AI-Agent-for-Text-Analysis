@@ -22,3 +22,7 @@ async def add_user(store, username: str = "alice"):
         user = await uow.users.add(username=username, password_hash="x" * 60)
         await uow.commit()
     return user
+
+
+TEST_BCRYPT_ROUNDS = 5
+"""bcrypt cost for tests; production uses auth_service.DEFAULT_ROUNDS (12)."""

@@ -20,6 +20,9 @@ alembic>=1.16
 
 # --- Security (ADR-005): Fernet for stored API keys ---
 cryptography>=42
+# --- Security (ADR-005): password hashing (maintained passlib fork; imports as passlib) ---
+libpass>=1.9.4
+bcrypt>=4.1
 
 # [crypto] pulls in cryptography so owner-password-only (AES) PDFs can be opened
 pypdf[crypto]>=5.0

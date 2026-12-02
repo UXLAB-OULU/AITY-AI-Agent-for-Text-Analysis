@@ -278,6 +278,40 @@ async def test_missing_user_not_found(backend):
             await uow.users.get(user_id=uuid4())
 
 
+async def test_update_password_hash_replaces_only_the_hash(backend):
+    uid = await make_user(backend, "mintu")
+    other = await make_user(backend, "alice")
+    async with backend.uow() as uow:
+        before = await uow.users.get(user_id=uid)
+        await uow.users.update_password_hash(user_id=uid, password_hash="$new$hash")
+        await uow.commit()
+    async with backend.uow() as uow:
+        after = await uow.users.get(user_id=uid)
+        assert after.password_hash == "$new$hash"
+        assert after.model_dump(exclude={"password_hash"}) == before.model_dump(
+            exclude={"password_hash"}
+        )
+        assert (await uow.users.get(user_id=other)).password_hash == "$2b$12$hash"
+
+
+async def test_update_password_hash_unknown_user_or_empty_hash(backend):
+    uid = await make_user(backend)
+    async with backend.uow() as uow:
+        with pytest.raises(NotFoundError):
+            await uow.users.update_password_hash(user_id=uuid4(), password_hash="$h")
+        with pytest.raises(ValueError):
+            await uow.users.update_password_hash(user_id=uid, password_hash="")
+        assert (await uow.users.get(user_id=uid)).password_hash == "$2b$12$hash"
+
+
+async def test_update_password_hash_dropped_without_commit(backend):
+    uid = await make_user(backend)
+    async with backend.uow() as uow:
+        await uow.users.update_password_hash(user_id=uid, password_hash="$new$hash")
+    async with backend.uow() as uow:
+        assert (await uow.users.get(user_id=uid)).password_hash == "$2b$12$hash"
+
+
 # --- sessions ---------------------------------------------------------------------------
 
 

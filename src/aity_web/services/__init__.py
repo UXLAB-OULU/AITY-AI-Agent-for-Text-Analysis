@@ -1,1 +1,1 @@
-"""Business logic: documents, sessions, analyses, API keys, caching and sustainability."""
+"""Business logic: accounts, documents, sessions, analyses, API keys, caching and sustainability."""
