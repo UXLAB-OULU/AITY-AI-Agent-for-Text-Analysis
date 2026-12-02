@@ -145,6 +145,13 @@ class InMemoryUserRepository(_Repo, UserRepository):
         """Return the user with this exact username, or None."""
         return next((u for u in self._s.users.values() if u.username == username), None)
 
+    async def update_password_hash(self, *, user_id: UUID, password_hash: str) -> None:
+        """Replace the user's stored password hash; NotFoundError if there is no such user."""
+        user = await self.get(user_id=user_id)
+        self._s.users[user_id] = User.model_validate(
+            {**user.model_dump(), "password_hash": password_hash}
+        )
+
 
 class InMemorySessionRepository(_Repo, SessionRepository):
     """In-memory SessionRepository."""

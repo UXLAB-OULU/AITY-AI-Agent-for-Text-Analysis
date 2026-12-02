@@ -24,6 +24,6 @@ class User(BaseModel):
 
     id: UUID
     username: Username
-    password_hash: str = Field(min_length=1, repr=False)  # bcrypt hash (W4)
+    password_hash: str = Field(min_length=1, repr=False)  # libpass bcrypt_sha256 hash
     created_at: UtcDatetime
     tokens_valid_after: UtcDatetime | None = None  # set by logout; None = never logged out

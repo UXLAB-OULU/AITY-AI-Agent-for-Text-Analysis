@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, update
 
 from aity_web.db.tables import users
 from aity_web.models import User
@@ -37,3 +37,12 @@ class SqlAlchemyUserRepository(SqlRepo, UserRepository):
             await self._execute(select(users).where(users.c.username == username))
         ).one_or_none()
         return None if row is None else User.model_validate(row)
+
+    async def update_password_hash(self, *, user_id: UUID, password_hash: str) -> None:
+        """Replace the user's stored password hash; NotFoundError if there is no such user."""
+        user = await self.get(user_id=user_id)
+        # validate before SQL: an empty hash is a ValueError, never a CHECK failure
+        checked = User.model_validate({**user.model_dump(), "password_hash": password_hash})
+        await self._execute(
+            update(users).where(users.c.id == user_id).values(password_hash=checked.password_hash)
+        )

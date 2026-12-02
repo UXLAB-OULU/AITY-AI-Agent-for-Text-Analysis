@@ -69,6 +69,10 @@ class UserRepository(ABC):
     async def get_by_username(self, *, username: str) -> User | None:
         """Return the user with this exact username, or None."""
 
+    @abstractmethod
+    async def update_password_hash(self, *, user_id: UUID, password_hash: str) -> None:
+        """Replace the user's stored password hash; NotFoundError if there is no such user."""
+
 
 class SessionRepository(ABC):
     """Access to a user's sessions."""
