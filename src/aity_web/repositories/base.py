@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from datetime import datetime
 from enum import Enum
 from typing import Final, Literal
 from uuid import UUID
@@ -72,6 +73,10 @@ class UserRepository(ABC):
     @abstractmethod
     async def update_password_hash(self, *, user_id: UUID, password_hash: str) -> None:
         """Replace the user's stored password hash; NotFoundError if there is no such user."""
+
+    @abstractmethod
+    async def set_tokens_valid_after(self, *, user_id: UUID, at: datetime) -> None:
+        """Store `at` as the user's logout cut-off (tokens_valid_after); NotFoundError if no such user."""
 
 
 class SessionRepository(ABC):

@@ -152,6 +152,13 @@ class InMemoryUserRepository(_Repo, UserRepository):
             {**user.model_dump(), "password_hash": password_hash}
         )
 
+    async def set_tokens_valid_after(self, *, user_id: UUID, at: datetime) -> None:
+        """Store `at` as the user's logout cut-off (tokens_valid_after); NotFoundError if no such user."""
+        user = await self.get(user_id=user_id)
+        self._s.users[user_id] = User.model_validate(
+            {**user.model_dump(), "tokens_valid_after": at}
+        )
+
 
 class InMemorySessionRepository(_Repo, SessionRepository):
     """In-memory SessionRepository."""

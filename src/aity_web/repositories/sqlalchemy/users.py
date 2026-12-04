@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import insert, select, update
@@ -45,4 +46,15 @@ class SqlAlchemyUserRepository(SqlRepo, UserRepository):
         checked = User.model_validate({**user.model_dump(), "password_hash": password_hash})
         await self._execute(
             update(users).where(users.c.id == user_id).values(password_hash=checked.password_hash)
+        )
+
+    async def set_tokens_valid_after(self, *, user_id: UUID, at: datetime) -> None:
+        """Store `at` as the user's logout cut-off (tokens_valid_after); NotFoundError if no such user."""
+        user = await self.get(user_id=user_id)
+        # validate before SQL: a naive datetime is a ValueError, never stored as local time
+        checked = User.model_validate({**user.model_dump(), "tokens_valid_after": at})
+        await self._execute(
+            update(users)
+            .where(users.c.id == user_id)
+            .values(tokens_valid_after=checked.tokens_valid_after)
         )

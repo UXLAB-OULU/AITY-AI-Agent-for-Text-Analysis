@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
+from datetime import datetime, timezone
 from typing import Final
+from uuid import UUID
 
 from passlib.context import CryptContext
 from passlib.hash import bcrypt_sha256
@@ -13,7 +15,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from aity_web.models import User
 from aity_web.models.user import USERNAME_MAX, Username
-from aity_web.repositories.base import ConflictError
+from aity_web.repositories.base import ConflictError, NotFoundError
 from aity_web.services._common import UowFactory
 
 log = logging.getLogger(__name__)
@@ -53,6 +55,13 @@ class InvalidUsernameError(RegistrationError):
 
 class InvalidPasswordError(RegistrationError):
     """The password is shorter than PASSWORD_MIN or longer than PASSWORD_MAX characters."""
+
+
+def utc(moment: datetime) -> datetime:
+    """Return an aware time converted to UTC; a naive time is a ValueError."""
+    if moment.tzinfo is None or moment.utcoffset() is None:
+        raise ValueError("a timezone-aware datetime is required")
+    return moment.astimezone(timezone.utc)
 
 
 def _username_ok(username: str) -> bool:
@@ -120,6 +129,25 @@ class AuthService:
             return await self._upgrade(user, password)
         return user
 
+    async def logout(self, *, user_id: UUID, now: datetime | None = None) -> datetime:
+        """Reject every token of the user issued before now (all devices); return the stored cut-off."""
+        cutoff = utc(now or datetime.now(timezone.utc))  # full precision, like the token's iat
+        async with self._uow_factory() as uow:
+            await uow.users.set_tokens_valid_after(user_id=user_id, at=cutoff)
+            await uow.commit()
+        return cutoff
+
+    async def user_for_token(self, *, user_id: UUID, issued_at: datetime) -> User | None:
+        """Return the token's user; None if the account is gone or the token predates a logout."""
+        async with self._uow_factory() as uow:
+            try:
+                user = await uow.users.get(user_id=user_id)
+            except NotFoundError:
+                return None
+        if user.tokens_valid_after is not None and issued_at < user.tokens_valid_after:
+            return None
+        return user
+
     def _check(self, password: str, stored_hash: str) -> bool:
         """Check a password against a stored hash; an unreadable hash counts as a mismatch."""
         try:
@@ -161,4 +189,5 @@ __all__ = [
     "InvalidUsernameError",
     "RegistrationError",
     "UsernameTakenError",
+    "utc",
 ]

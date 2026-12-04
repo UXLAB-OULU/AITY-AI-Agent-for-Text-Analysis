@@ -312,6 +312,54 @@ async def test_update_password_hash_dropped_without_commit(backend):
         assert (await uow.users.get(user_id=uid)).password_hash == "$2b$12$hash"
 
 
+async def test_set_tokens_valid_after_replaces_only_that_field(backend):
+    uid = await make_user(backend, "mintu")
+    other = await make_user(backend, "alice")
+    at = datetime(2026, 12, 3, 10, 0, 5, tzinfo=timezone.utc)
+    async with backend.uow() as uow:
+        before = await uow.users.get(user_id=uid)
+        assert before.tokens_valid_after is None
+        await uow.users.set_tokens_valid_after(user_id=uid, at=at)
+        await uow.commit()
+    async with backend.uow() as uow:
+        after = await uow.users.get(user_id=uid)
+        assert after.tokens_valid_after == at
+        assert after.model_dump(exclude={"tokens_valid_after"}) == before.model_dump(
+            exclude={"tokens_valid_after"}
+        )
+        assert (await uow.users.get(user_id=other)).tokens_valid_after is None
+
+
+async def test_set_tokens_valid_after_can_move_forward_and_keeps_utc(backend):
+    uid = await make_user(backend)
+    helsinki = timezone(timedelta(hours=2))
+    async with backend.uow() as uow:
+        await uow.users.set_tokens_valid_after(
+            user_id=uid, at=datetime(2026, 12, 3, 12, 0, tzinfo=helsinki)
+        )
+        await uow.users.set_tokens_valid_after(
+            user_id=uid, at=datetime(2026, 12, 3, 13, 0, tzinfo=helsinki)
+        )
+        await uow.commit()
+    async with backend.uow() as uow:
+        got = (await uow.users.get(user_id=uid)).tokens_valid_after
+    assert got == datetime(2026, 12, 3, 11, 0, tzinfo=timezone.utc)
+    assert got.utcoffset() == timedelta(0)
+
+
+async def test_set_tokens_valid_after_unknown_user_naive_time_or_no_commit(backend):
+    uid = await make_user(backend)
+    at = datetime(2026, 12, 3, tzinfo=timezone.utc)
+    async with backend.uow() as uow:
+        with pytest.raises(NotFoundError):
+            await uow.users.set_tokens_valid_after(user_id=uuid4(), at=at)
+        with pytest.raises(ValueError):
+            await uow.users.set_tokens_valid_after(user_id=uid, at=datetime(2026, 12, 3))
+        await uow.users.set_tokens_valid_after(user_id=uid, at=at)  # dropped: no commit
+    async with backend.uow() as uow:
+        assert (await uow.users.get(user_id=uid)).tokens_valid_after is None
+
+
 # --- sessions ---------------------------------------------------------------------------
 
 

@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 import pytest
 from passlib.hash import bcrypt_sha256
 
+from aity_web.repositories.base import NotFoundError
 from aity_web.repositories.memory import InMemoryStore, InMemoryUserRepository
 from aity_web.services import auth_service as mod
 from aity_web.services.auth_service import (
@@ -259,3 +262,52 @@ async def test_failed_upgrade_still_logs_in(store, svc, monkeypatch, caplog):
     assert await stored_hash(store, "alice") == before
     assert "upgrade failed" in caplog.text and "RuntimeError" in caplog.text
     assert "leaked" not in caplog.text and "$bcrypt" not in caplog.text
+
+
+# --- logout and token checks -------------------------------------------------------
+
+
+async def test_logout_stores_the_exact_time_in_utc(svc, store):
+    user = await add_user(store)
+    helsinki = timezone(timedelta(hours=2))
+    cutoff = await svc.logout(user_id=user.id, now=datetime(2026, 12, 3, 12, 0, 5, 700_000, helsinki))
+    assert cutoff == datetime(2026, 12, 3, 10, 0, 5, 700_000, tzinfo=timezone.utc)
+    assert cutoff.utcoffset() == timedelta(0)
+    async with store.uow_factory() as uow:
+        assert (await uow.users.get(user_id=user.id)).tokens_valid_after == cutoff
+
+
+async def test_logout_defaults_to_now(svc, store):
+    user = await add_user(store)
+    before = datetime.now(timezone.utc)
+    cutoff = await svc.logout(user_id=user.id)
+    assert before <= cutoff <= datetime.now(timezone.utc)
+
+
+async def test_user_for_token_before_any_logout(svc, store):
+    user = await add_user(store)
+    got = await svc.user_for_token(user_id=user.id, issued_at=datetime(2000, 1, 1, tzinfo=timezone.utc))
+    assert got == user
+
+
+async def test_user_for_token_rejects_tokens_issued_before_logout(svc, store):
+    user = await add_user(store)
+    cutoff = await svc.logout(user_id=user.id, now=datetime(2026, 12, 3, 10, 0, 5, 500_000, timezone.utc))
+    # same second as the logout, but earlier: revoked; later in that second: valid
+    assert await svc.user_for_token(user_id=user.id, issued_at=cutoff - timedelta(milliseconds=1)) is None
+    assert await svc.user_for_token(user_id=user.id, issued_at=cutoff) is not None
+    assert await svc.user_for_token(user_id=user.id, issued_at=cutoff + timedelta(milliseconds=1)) is not None
+
+
+async def test_user_for_token_unknown_user_is_none(svc):
+    assert await svc.user_for_token(user_id=uuid4(), issued_at=datetime.now(timezone.utc)) is None
+
+
+async def test_logout_unknown_user_is_not_found(svc):
+    with pytest.raises(NotFoundError):
+        await svc.logout(user_id=uuid4())
+
+
+async def test_utc_needs_an_aware_time():
+    with pytest.raises(ValueError):
+        mod.utc(datetime(2026, 12, 3, 10, 0))
