@@ -27,6 +27,6 @@ Signup takes a username and a password only: no email, no verification, no passw
 - A hash with a higher cost is never replaced, so a mistaken low setting cannot weaken stored hashes.
 - If saving the new hash fails, only the error type is logged and the login still succeeds; the upgrade is tried again next time.
 
-## Not here yet
+## Logging in and out
 
-Tokens, the login cookie and logout (`tokens_valid_after`) come with the FastAPI skeleton. Login rate limiting is future work.
+Tokens, the login cookie and logout are described in [login sessions](login-sessions.md). Login rate limiting is future work.

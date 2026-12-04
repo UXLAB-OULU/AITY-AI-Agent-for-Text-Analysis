@@ -8,9 +8,10 @@ The FastAPI app lives in `src/aity_web/api/`. Routes are thin: they check the re
 
 - the master key and the JWT secret (see [secrets](secrets.md)),
 - the database engine (nothing connects yet; the first request does),
+- the model catalogue and the provider registry (used to check API keys),
 - the shared services (accounts, API keys).
 
-Startup stops the process if a secret is missing or malformed or the database URL is unusable. There is no fallback. On shutdown the database connections are released.
+Startup stops the process if a secret is missing or malformed, the model catalogue is invalid, or the database URL is unusable. There is no fallback. On shutdown the database connections are released.
 
 Tests pass a ready-made runtime built on the in-memory fakes instead, so they need no files and no database.
 
@@ -26,9 +27,15 @@ Tests pass a ready-made runtime built on the in-memory fakes instead, so they ne
 
 ## Routes
 
-Every route is under `/api/v1`. For now there is only `GET /api/v1/health`, a liveness check that does not touch the database. Accounts and API keys come next (ADR-005); sessions, documents and analyses follow in W5.
+Every route is under `/api/v1`:
 
-Every GET route must be read-only. A test lists the reviewed GET routes and fails when a new one appears, so each new GET route is checked before it is added to that list.
+- `GET /api/v1/health`, a liveness check that does not touch the database;
+- `/api/v1/auth/*`, signup, login, the current user and logout (see [login sessions](login-sessions.md));
+- `/api/v1/apikeys/*`, the user's own provider keys (see [API keys](api-keys.md)).
+
+Everything except health and signup/login needs the login cookie. Sessions, documents and analyses follow in W5, all behind the same login check.
+
+Every GET route must be read-only; two tests enforce it (see [cross-site protection](cross-site-protection.md)).
 
 All errors use one shape; see [API errors](api-errors.md).
 

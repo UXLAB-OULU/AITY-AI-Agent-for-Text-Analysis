@@ -12,6 +12,10 @@ Every route answers errors with the same body:
 
 | Cause | HTTP | Code |
 |---|---|---|
+| Not logged in, or the login is invalid, expired or revoked | 401 | `not_authenticated` |
+| Wrong username or password | 401 | `invalid_credentials` |
+| Username taken at signup | 409 | `username_taken` |
+| Username or password breaks the account rules | 422 | `invalid_username`, `invalid_password` |
 | Row missing or owned by someone else | 404 | `not_found` |
 | Invalid request body or parameters | 422 | `validation_error` |
 | Invalid API key input | 422 | `invalid_api_key` |
@@ -31,4 +35,6 @@ Every route answers errors with the same body:
 - A provider's `bad_request` is 502 because the fault is in the request AITY built, not in the user's input.
 - For unexpected errors only the exception type is logged by the handler.
 
-Routes and dependencies that need another status raise an `ApiError` with a status, code and message; it is answered in the same shape (for example `not_authenticated`, 401, in the auth routes).
+- Both login failures give the same answer, so usernames cannot be probed through login. Signup does say a name is taken.
+
+Routes and dependencies that need another status raise an `ApiError` with a status, code and message; it is answered in the same shape (for example `not_authenticated`, 401, from the login check).

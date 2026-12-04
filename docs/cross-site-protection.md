@@ -11,7 +11,7 @@ Every POST, PUT, PATCH and DELETE request passes an Origin check before it reach
 - allowed if it has neither header (curl, scripts and tests are not browsers),
 - refused with 403 `origin_check_failed` otherwise.
 
-This closes what the `SameSite=Lax` login cookie leaves open: requests from sibling subdomains, and login CSRF (a victim being logged into an attacker's account). GET requests are not checked, which is why no GET route may change state.
+This closes what the `SameSite=Lax` login cookie leaves open: requests from sibling subdomains, and login CSRF (a victim being logged into an attacker's account). GET requests are not checked, which is why no GET route may change state. A test keeps a reviewed list of GET routes and fails when a new one appears; a second test calls every GET route (logged in, anonymous and with a stale cookie, with existing, missing and invalid path values) and fails if any stored data changed or a provider was called.
 
 Behind nginx, run uvicorn with proxy headers so the server knows its public scheme; browsers send `Sec-Fetch-Site` anyway, so same-origin requests pass either way.
 

@@ -101,6 +101,7 @@ Design notes live in [`docs/`](docs/), one note per aspect. Code docstrings only
 
 **Security**
 - [Accounts and passwords](docs/authentication.md)
+- [Login sessions: token, cookie and logout](docs/login-sessions.md)
 - [API keys (bring your own key)](docs/api-keys.md)
 - [Secrets: master key and JWT secret](docs/secrets.md)
 

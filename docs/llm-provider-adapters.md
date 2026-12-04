@@ -12,6 +12,7 @@ Four adapters exist: Gemini, OpenAI and Anthropic (cloud, with the user's own ke
 - The response carries the raw text, the parsed structured output, token usage, a normalised finish reason and, for cloud providers, the environmental impact data.
 - Adapters keep no user state. The API key arrives with each call and is never stored.
 - Unknown options are rejected rather than ignored.
+- The three cloud adapters can also check a key: they list one page of the provider's models with a short timeout and no retries. AITY Built-in has no key to check.
 
 ## Structured output
 

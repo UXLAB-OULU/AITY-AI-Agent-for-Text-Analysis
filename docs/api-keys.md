@@ -22,3 +22,19 @@ Users supply their own keys for Gemini, OpenAI and Anthropic. AITY Built-in need
 - Plaintext keys exist only inside the service and in the caller's local variable, which passes them straight to the adapter for one call.
 - Keys are never logged, never put in error messages and never returned by the API; listing shows the provider, the mask and when the key was saved.
 - If a stored key cannot be decrypted, the user has to enter it again.
+
+## Routes
+
+All under `/api/v1/apikeys`, and only for the logged-in user's own keys.
+
+| Route | Result |
+|---|---|
+| `POST /apikeys` | stores or replaces the key for `provider`; answers with the mask, never the key |
+| `GET /apikeys` | the stored keys as masks, ordered by provider |
+| `GET /apikeys/{provider}` | one mask, or 404 |
+| `DELETE /apikeys/{provider}` | 204, or 404 |
+| `POST /apikeys/{provider}/check` | asks the provider whether the key works |
+
+- Saving makes no provider call. A key is checked only when the user asks.
+- The check decrypts the key and lists the provider's models (one page, 15 s timeout, no retries), which every provider allows with any valid key and does not bill. A refused key gives 400 `provider_auth`; other failures map as in [API errors](api-errors.md).
+- `ollama` and unknown providers are refused with 422 `unsupported_provider`. A base URL or other extra settings are not accepted by the API in v1.

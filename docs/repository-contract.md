@@ -10,4 +10,5 @@ Repositories are the only way services read or write stored data. Every implemen
 - **Errors.** `NotFoundError` for missing or foreign rows, `ConflictError` for duplicates or rows whose parent disappeared, `ValueError` for programming mistakes.
 - **Credentials.** Saving a key for a provider that already has one replaces it and keeps its creation time. Repositories store only the ciphertext and the key hint; they never see a plaintext key.
 - **Password hashes.** The user repository stores the hash it is given and can replace it; it never sees a password.
+- **Logout.** The user repository stores the time given as `tokens_valid_after`, in UTC and at full precision; tokens issued before it are refused by the auth service.
 - **Partial updates.** A marker value means "leave unchanged"; `None` is a real value that clears a field.
