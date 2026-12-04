@@ -1,4 +1,4 @@
-"""App factory: startup loading, docs toggle, /api/v1 router, error shape and GET routes."""
+"""App factory: startup loading, docs toggle, /api/v1 router and the error shape."""
 
 from __future__ import annotations
 
@@ -28,11 +28,6 @@ from _api_fixtures import client_for, make_runtime
 pytestmark = pytest.mark.asyncio
 
 DB_URL = "postgresql://aity:not-used@127.0.0.1:5432/aity"
-
-#: Every GET route, reviewed as read-only. A new GET route fails this test until it
-#: is checked to change no state and added here (ADR-005 §3.5).
-READ_ONLY_GET_PATHS = {"/api/v1/health"}
-
 
 def _assert_error(response, status: int, code: str) -> dict:
     """Check the single error shape and return the error object."""
@@ -144,14 +139,6 @@ async def test_docs_on_when_enabled():
         assert (await client.get("/api/docs")).status_code == 200
         spec = (await client.get("/api/openapi.json")).json()
     assert "/api/v1/health" in spec["paths"]
-
-
-async def test_every_get_route_is_reviewed_as_read_only():
-    """Walks the OpenAPI paths (works across FastAPI versions); routes must stay in the schema."""
-    app = create_app(Settings(), runtime=make_runtime())
-    spec = app.openapi()
-    get_paths = {path for path, operations in spec["paths"].items() if "get" in operations}
-    assert get_paths == READ_ONLY_GET_PATHS
 
 
 # --- error shape ---

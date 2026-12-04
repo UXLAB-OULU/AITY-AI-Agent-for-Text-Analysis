@@ -5,11 +5,16 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import datetime
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from aity_web.models.user_api_key import CLOUD_PROVIDER_NAMES, CloudProviderName, UserApiKey
+from aity_web.repositories.base import NotFoundError
 from aity_web.services._common import UowFactory
 from aity_web.services.crypto import Cipher, CipherError
+
+if TYPE_CHECKING:
+    from aity_web.llm.registry import LLMProviderRegistry
 
 API_KEY_MAX = 512
 
@@ -64,10 +69,17 @@ class ApiKeyInfo:
 class ApiKeyService:
     """Stores, reads, lists and deletes a user's cloud-provider API keys."""
 
-    def __init__(self, uow_factory: UowFactory, cipher: Cipher) -> None:
-        """Create the service with a unit-of-work factory and a cipher."""
+    def __init__(
+        self,
+        uow_factory: UowFactory,
+        cipher: Cipher,
+        *,
+        registry: LLMProviderRegistry | None = None,
+    ) -> None:
+        """Create the service; the provider registry is needed only by check_key()."""
         self._uow_factory = uow_factory
         self._cipher = cipher
+        self._registry = registry
 
     def __repr__(self) -> str:
         return f"ApiKeyService(cipher={type(self._cipher).__name__})"
@@ -97,6 +109,24 @@ class ApiKeyService:
         if row is None:
             return None
         return self._open(row.ciphertext, provider)
+
+    async def get_info(self, *, user_id: UUID, provider: str) -> ApiKeyInfo | None:
+        """Return the metadata (mask, timestamps) of one stored key without decrypting, or None."""
+        provider = _check_provider(provider)
+        async with self._uow_factory() as uow:
+            row = await uow.credentials.get(user_id=user_id, provider=provider)
+        return None if row is None else ApiKeyInfo.from_row(row)
+
+    async def check_key(self, *, user_id: UUID, provider: str) -> CloudProviderName:
+        """Ask the provider whether the stored key works; ProviderError if refused, NotFoundError if none."""
+        provider = _check_provider(provider)
+        if self._registry is None:
+            raise RuntimeError("ApiKeyService was created without a provider registry")
+        key = await self.get_key(user_id=user_id, provider=provider)  # no transaction left open
+        if key is None:
+            raise NotFoundError(f"no {provider} key stored")
+        await self._registry.check_api_key(provider, key)
+        return provider
 
     async def list_keys(self, *, user_id: UUID) -> list[ApiKeyInfo]:
         """List the user's stored keys as masks, without decrypting anything."""

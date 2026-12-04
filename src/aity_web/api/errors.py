@@ -21,6 +21,12 @@ from aity_web.services.apikey_service import (
     StoredKeyUnreadableError,
     UnsupportedKeyProviderError,
 )
+from aity_web.services.auth_service import (
+    InvalidCredentialsError,
+    InvalidUsernameError,
+    RegistrationError,
+    UsernameTakenError,
+)
 
 log = logging.getLogger(__name__)
 
@@ -129,6 +135,22 @@ async def _provider_error(request: Request, exc: ProviderError) -> JSONResponse:
     )
 
 
+async def _invalid_credentials(request: Request, exc: InvalidCredentialsError) -> JSONResponse:
+    """Wrong username or password: one answer for both, so usernames do not leak."""
+    return error_response(401, "invalid_credentials", "Invalid username or password.")
+
+
+async def _username_taken(request: Request, exc: UsernameTakenError) -> JSONResponse:
+    """Signup with a taken username; the message does not repeat the name."""
+    return error_response(409, "username_taken", "This username is already taken.")
+
+
+async def _registration_error(request: Request, exc: RegistrationError) -> JSONResponse:
+    """Signup input breaks the username or password rules; the message states the rule."""
+    code = "invalid_username" if isinstance(exc, InvalidUsernameError) else "invalid_password"
+    return error_response(422, code, str(exc))
+
+
 async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
     """Anything else: 500 with a fixed message; only the exception type is logged here."""
     log.error("unhandled %s on %s %s", type(exc).__name__, request.method, request.url.path)
@@ -145,6 +167,9 @@ def install_exception_handlers(app: FastAPI) -> None:
         (StoredKeyUnreadableError, _stored_key_unreadable),
         (ApiKeyError, _api_key_error),
         (ProviderError, _provider_error),
+        (InvalidCredentialsError, _invalid_credentials),
+        (UsernameTakenError, _username_taken),
+        (RegistrationError, _registration_error),
         (Exception, _unhandled),
     ]
     for exc_class, handler in handlers:

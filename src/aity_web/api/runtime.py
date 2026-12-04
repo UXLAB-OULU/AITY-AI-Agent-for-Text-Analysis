@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from aity_web.api.settings import Settings
 from aity_web.db.engine import make_engine, make_session_factory
 from aity_web.db.uow import make_uow_factory
+from aity_web.llm.registry import build_default_registry
 from aity_web.services._common import UowFactory
 from aity_web.services.apikey_service import ApiKeyService
 from aity_web.services.auth_service import AuthService
@@ -27,16 +28,17 @@ class Runtime:
 
 
 def build_runtime(settings: Settings) -> Runtime:
-    """Load the secrets and create the engine and services; raise if anything is missing."""
+    """Load the secrets, model catalogue, engine and services; raise if anything is missing."""
     secrets = load_secrets(settings.master_key_file, settings.jwt_secret_file)
     cipher = FernetCipher(secrets.master_key)
+    registry = build_default_registry()  # a broken models.json stops startup too
     engine = make_engine(settings.database_url)  # validates the URL; nothing connects yet
     uow_factory = make_uow_factory(make_session_factory(engine))
     return Runtime(
         jwt_secret=secrets.jwt_secret,
         uow_factory=uow_factory,
         auth_service=AuthService(uow_factory),
-        apikey_service=ApiKeyService(uow_factory, cipher),
+        apikey_service=ApiKeyService(uow_factory, cipher, registry=registry),
         engine=engine,
     )
 

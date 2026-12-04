@@ -14,6 +14,8 @@ from aity_web.models.analysis_payload import LLMAnalysisPayload
 from aity_web.models.analysis_result import AnalysisResult, AnalysisStatus
 from aity_web.models.document import Document, SourceType
 from aity_web.models.session import Session, SessionDescription, SessionName
+from aity_web.models.user import User
+from aity_web.models.user_api_key import CloudProviderName
 from aity_web.models.sustainability import EstimateStatus, EstimationSource, SustainabilityMetrics
 
 _REQUEST = ConfigDict(extra="forbid", frozen=True)
@@ -46,6 +48,66 @@ class HealthOut(BaseModel):
     model_config = _RESPONSE
 
     status: Literal["ok"]
+
+
+# --- accounts ---
+
+
+class AccountIn(BaseModel):
+    """Register or log in; the account rules are checked by the service, not here."""
+
+    model_config = _REQUEST
+
+    # generous bounds only cap the body size; 8-100 and 1-64 are AuthService's rules
+    username: str = Field(max_length=256)
+    password: str = Field(max_length=1024, repr=False)
+
+
+class UserOut(BaseModel):
+    """The logged-in user as the API returns it (never the password hash)."""
+
+    model_config = _RESPONSE
+
+    id: UUID
+    username: str
+    created_at: datetime
+
+    @classmethod
+    def from_domain(cls, user: User) -> UserOut:
+        """Build the response from a user."""
+        return cls(id=user.id, username=user.username, created_at=user.created_at)
+
+
+# --- API keys ---
+
+
+class ApiKeyIn(BaseModel):
+    """Store or replace the key for a provider; provider and key are checked by the service."""
+
+    model_config = _REQUEST
+
+    provider: str = Field(max_length=32)
+    api_key: str = Field(max_length=4096, repr=False)
+
+
+class ApiKeyOut(BaseModel):
+    """A stored key as the API returns it: provider, mask and timestamps, never the key."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, from_attributes=True)
+
+    provider: CloudProviderName
+    mask: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ApiKeyCheckOut(BaseModel):
+    """The provider accepted the stored key."""
+
+    model_config = _RESPONSE
+
+    provider: CloudProviderName
+    valid: Literal[True] = True
 
 
 # --- sessions ---
@@ -194,8 +256,12 @@ class AnalysisResultOut(BaseModel):
 
 
 __all__ = [
+    "AccountIn",
     "AnalysisCreate",
     "AnalysisResultOut",
+    "ApiKeyCheckOut",
+    "ApiKeyIn",
+    "ApiKeyOut",
     "DocumentOut",
     "ErrorDetail",
     "ErrorOut",
@@ -204,4 +270,5 @@ __all__ = [
     "SessionOut",
     "SessionUpdate",
     "SustainabilityOut",
+    "UserOut",
 ]
