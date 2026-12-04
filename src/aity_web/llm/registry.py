@@ -17,7 +17,7 @@ from aity_web.llm.catalog import (
     UnknownProviderError,
     load_catalog,
 )
-from aity_web.llm.errors import ProviderError, to_provider_error
+from aity_web.llm.errors import to_provider_error
 from aity_web.llm.providers.base import BaseProviderAdapter, ProviderResponse
 from aity_web.llm.types import PROVIDER_NAMES, Message
 
@@ -69,13 +69,17 @@ class ModelHandle:
                 response_schema=response_schema,
                 **{**self.spec.options, **kwargs}, # values passed at calltime can override catalogue defaults.
             )
-        except ProviderError:
-            raise
         except Exception as exc:
-            mapped = to_provider_error(self.provider, exc)
-            if mapped is None:
+            mapped = _as_provider_error(self.provider, exc)
+            if mapped is exc:
                 raise
             raise mapped from exc
+
+
+def _as_provider_error(provider: str, exc: Exception) -> Exception:
+    """Return the ProviderError for exc, or exc itself if it is not a provider failure."""
+    mapped = to_provider_error(provider, exc)
+    return exc if mapped is None else mapped
 
 
 class LLMProviderRegistry:
@@ -165,6 +169,19 @@ class LLMProviderRegistry:
                 "results made with it can be viewed but not re-run"
             )
         return ModelHandle(provider=name, spec=spec, adapter=self.adapter(name))
+
+    async def check_api_key(self, name: str, api_key: str) -> None:
+        """Ask the provider whether the key works (a cheap model-list call); failures become ProviderError."""
+        adapter = self.adapter(name)
+        if not adapter.requires_api_key:
+            raise ValueError(f"provider {name!r} takes no API key")
+        try:
+            await adapter.check_api_key(api_key=api_key)
+        except Exception as exc:
+            mapped = _as_provider_error(name, exc)
+            if mapped is exc:
+                raise
+            raise mapped from exc
 
 
 def build_default_registry(

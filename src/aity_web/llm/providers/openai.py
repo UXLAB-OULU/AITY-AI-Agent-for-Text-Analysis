@@ -53,7 +53,17 @@ class OpenAIProvider(BaseProviderAdapter):
 
         return self._to_response(raw, structured_call=response_schema is not None)
 
+    async def check_api_key(self, *, api_key: str | None) -> None:
+        """List the models (first page only); an invalid key raises the SDK's 401 error."""
+        key = self._require_api_key(api_key)
+        async with self._make_check_client(key) as client:
+            await client.models.list()
+
     # --- request ---
+
+    def _make_check_client(self, api_key: str) -> AsyncOpenAI:
+        """Create the async client for a key check: short timeout, no retries."""
+        return AsyncOpenAI(api_key=api_key, timeout=self.check_timeout_s, max_retries=0)
 
     def _make_client(self, api_key: str, base_url: str | None) -> AsyncOpenAI:
         """Create the async client for one call."""

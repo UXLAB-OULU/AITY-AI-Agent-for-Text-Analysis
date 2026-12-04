@@ -71,7 +71,21 @@ class GeminiProvider(BaseProviderAdapter):
 
         return self._to_response(raw, structured_call=response_schema is not None)
 
+    async def check_api_key(self, *, api_key: str | None) -> None:
+        """List one model; Gemini answers an invalid key with 400 API_KEY_INVALID."""
+        key = self._require_api_key(api_key)
+        async with self._make_check_client(key) as client:
+            await client.models.list(config=types.ListModelsConfig(page_size=1))
+
     # --- request ---
+
+    def _make_check_client(self, api_key: str) -> Any:
+        """Create the async client for a key check: short timeout, one attempt."""
+        http_options = types.HttpOptions(
+            timeout=int(self.check_timeout_s * 1000),     # milliseconds
+            retry_options=types.HttpRetryOptions(attempts=1),
+        )
+        return genai.Client(api_key=api_key, http_options=http_options).aio
 
     def _make_client(self, api_key: str) -> Any:
         """Create the async client for one call."""

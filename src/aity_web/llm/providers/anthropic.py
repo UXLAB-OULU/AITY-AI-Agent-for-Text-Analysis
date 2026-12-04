@@ -63,6 +63,16 @@ class AnthropicProvider(BaseProviderAdapter):
 
     # --- request ---
 
+    async def check_api_key(self, *, api_key: str | None) -> None:
+        """List one model; an invalid key raises the SDK's 401 error."""
+        key = self._require_api_key(api_key)
+        async with self._make_check_client(key) as client:
+            await client.models.list(limit=1)
+
+    def _make_check_client(self, api_key: str) -> AsyncAnthropic:
+        """Create the async client for a key check: short timeout, no retries."""
+        return AsyncAnthropic(api_key=api_key, timeout=self.check_timeout_s, max_retries=0)
+
     def _make_client(self, api_key: str) -> AsyncAnthropic:
         """Create the async client for one call."""
         return AsyncAnthropic(api_key=api_key, timeout=self.timeout_s, max_retries=self.max_retries)

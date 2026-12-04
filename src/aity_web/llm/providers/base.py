@@ -60,6 +60,8 @@ class BaseProviderAdapter(ABC):
     #: True for the three BYOK cloud providers; False for Ollama (AITY Built-in).
     #: ApiKeyService reads this to decide whether to look up a credential.
     requires_api_key: ClassVar[bool] = True
+    #: Timeout of check_api_key(); short, because a user is waiting on /check.
+    check_timeout_s: ClassVar[float] = 15.0
 
     @abstractmethod
     async def complete(
@@ -73,6 +75,10 @@ class BaseProviderAdapter(ABC):
         **kwargs: Any,
     ) -> ProviderResponse:
         """Run one non-streaming completion and return a ProviderResponse."""
+
+    async def check_api_key(self, *, api_key: str | None) -> None:
+        """Make the cheapest call that needs the key (one page of the model list); raise if refused."""
+        raise NotImplementedError(f"{self.name}: this provider takes no API key to check")
 
     # --- helpers for subclasses ---
 
