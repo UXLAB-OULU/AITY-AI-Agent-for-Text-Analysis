@@ -90,8 +90,9 @@ class OllamaProvider(BaseProviderAdapter):
 
     def _make_client(self) -> httpx.AsyncClient:
         """Create the HTTP client for one call."""
+        transport = self._transport or httpx.AsyncHTTPTransport(retries=2)
         return httpx.AsyncClient(
-            base_url=self.base_url, timeout=self.timeout, transport=self._transport
+            base_url=self.base_url, timeout=self.timeout, transport=transport
         )
 
     def _build_request(
