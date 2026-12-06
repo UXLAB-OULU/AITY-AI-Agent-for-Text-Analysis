@@ -6,3 +6,4 @@ src/aity_desktop/output/
 .venv*
 .env
 var/
+.vscode/
