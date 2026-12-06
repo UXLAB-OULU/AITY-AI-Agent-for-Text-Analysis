@@ -135,7 +135,7 @@ async def test_upload_analyse_store(world):
     assert result.content_hash == content_hash(
         text_sha256=text_sha256(CLEANED), provider="gemini",
         model="gemini-3.5-flash-lite", prompt_variant="default_analysis")
-    assert result.truncated is False and result.served_from_analysis_id is None
+    assert result.truncated is False
     assert result.finished_at > result.created_at
 
     assert await world.stored() == [result]

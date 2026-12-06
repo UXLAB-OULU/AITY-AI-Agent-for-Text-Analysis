@@ -204,7 +204,6 @@ def test_ok_result_from_plain_dicts():
     assert r.payload.topics[0].label == "Software Engineering"
     assert r.token_usage.total_tokens == 150
     assert r.config == LLMConfig(provider="gemini", model="gemini-3.5-flash-lite")
-    assert not r.is_cache_copy
     assert not r.truncated
     frozen_check(r, "status", "failed")
 
@@ -234,12 +233,6 @@ def test_failed_row_may_keep_usage():
     result(status="failed", payload=None, error="finish_reason=length")
 
 
-def test_cache_copy_row():
-    original = result()
-    copy = result(session_id=uuid4(), served_from_analysis_id=original.analysis_id)
-    assert copy.is_cache_copy
-
-
 @pytest.mark.parametrize(
     "kw",
     [
@@ -250,7 +243,6 @@ def test_cache_copy_row():
         {"status": "partial", "error": "  "},
         {"status": "failed", "error": "x"},                        # payload still set
         {"status": "failed", "payload": None},                     # error missing
-        {"status": "partial", "error": "x", "served_from_analysis_id": uuid4()},
         {"truncated": True},                                       # warning missing
         {"truncation_warning": "dropped the tail"},                # flag missing
         {"finished_at": T0 - timedelta(seconds=1)},
@@ -261,18 +253,13 @@ def test_cache_copy_row():
         {"model": "  "},
         {"prompt_variant": ""},
         {"cache_hit": True},                                       # API-only field
+        {"served_from_analysis_id": uuid4()},                      # removed: no analysis cache in v1
         {"payload": {**PAYLOAD, "notes": "x"}},                    # strict payload
     ],
 )
 def test_result_rejects_inconsistent_rows(kw):
     with pytest.raises(ValidationError):
         result(**kw)
-
-
-def test_row_cannot_be_served_from_itself():
-    aid = uuid4()
-    with pytest.raises(ValidationError):
-        result(analysis_id=aid, served_from_analysis_id=aid)
 
 
 def test_truncated_row():

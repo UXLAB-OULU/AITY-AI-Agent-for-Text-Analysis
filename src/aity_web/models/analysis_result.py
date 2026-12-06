@@ -46,10 +46,9 @@ class AnalysisResult(BaseModel):
     token_usage: TokenUsage | None = None # None only when the call failed 
     sustainability: SustainabilityMetrics
 
-    # Cache key - derived from the inputs; lookup arrives in W6
+    # Cache key - derived from the inputs; stored but not looked up in v1 (no analysis cache)
     content_hash: Sha256Hex
     cache_key_version: int = Field(ge=1)
-    served_from_analysis_id: UUID | None = None
 
     # Input handling (ADR-007)
     truncated: bool = False # set only when content truncated (ADR-007)
@@ -63,7 +62,7 @@ class AnalysisResult(BaseModel):
 
     @model_validator(mode="after")
     def _check_consistency(self) -> AnalysisResult:
-        """Enforce the status, payload, error, cache and timestamp rules of a row."""
+        """Enforce the status, payload, error, truncation and timestamp rules of a row."""
         has_error = bool(self.error and self.error.strip())
 
         if self.status == "failed":
@@ -81,12 +80,6 @@ class AnalysisResult(BaseModel):
             if self.status == "partial" and not has_error:
                 raise ValueError("partial rows need an error listing the payload issues")
 
-        if self.served_from_analysis_id is not None:
-            if self.served_from_analysis_id == self.analysis_id:
-                raise ValueError("a row cannot be served from itself")
-            if self.status != "ok":
-                raise ValueError("only ok results are served from the cache")
-
         if self.truncated != (self.truncation_warning is not None):
             raise ValueError("truncation_warning is set iff truncated")
 
@@ -100,8 +93,3 @@ class AnalysisResult(BaseModel):
         return LLMConfig(
             provider=self.provider, model=self.model, prompt_variant=self.prompt_variant
         )
-
-    @property
-    def is_cache_copy(self) -> bool:
-        """True for a row copied from another session's result (W6)."""
-        return self.served_from_analysis_id is not None

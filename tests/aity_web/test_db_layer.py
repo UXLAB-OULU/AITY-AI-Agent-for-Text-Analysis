@@ -100,7 +100,6 @@ def test_planned_indexes():
         "ix_analysis_results_user_session_created",
         "ix_analysis_results_user_document_created",
         "ix_analysis_results_cache_lookup",
-        "ix_analysis_results_served_from",
     }
     cache = next(i for i in analysis_results.indexes if i.name == "ix_analysis_results_cache_lookup")
     assert [c.name for c in cache.columns] == [

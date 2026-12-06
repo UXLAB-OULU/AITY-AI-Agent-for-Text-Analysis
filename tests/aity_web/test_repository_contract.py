@@ -518,25 +518,21 @@ async def test_analysis_add_checks(world):
         bobs_view = build_analysis(doc, user_id=bob)
         with pytest.raises(NotFoundError):  # bob cannot attach to alice's document
             await uow.analyses.add(user_id=bob, result=bobs_view)
-        with pytest.raises(NotFoundError):  # cache source does not exist
-            await uow.analyses.add(user_id=alice, result=build_analysis(doc, served_from_analysis_id=uuid4()))
         with pytest.raises(ConflictError):
             await uow.analyses.add(user_id=alice, result=res)
 
 
-async def test_analysis_delete_clears_served_from_on_copies(world):
+async def test_analysis_delete_keeps_the_documents_other_analyses(world):
     be, alice, _, sid, doc, res = world
-    copy = await make_analysis(be, doc, served_from_analysis_id=res.analysis_id,
-                               created_at=T0 + timedelta(minutes=1))
+    other = await make_analysis(be, doc, created_at=T0 + timedelta(minutes=1))
     async with be.uow() as uow:
         await uow.analyses.delete(user_id=alice, analysis_id=res.analysis_id)
         await uow.commit()
     async with be.uow() as uow:
         with pytest.raises(NotFoundError):
             await uow.analyses.get(user_id=alice, analysis_id=res.analysis_id)
-        kept = await uow.analyses.get(user_id=alice, analysis_id=copy.analysis_id)
-    assert kept.served_from_analysis_id is None
-    assert kept.payload == copy.payload and kept.sustainability == copy.sustainability
+        kept = await uow.analyses.get(user_id=alice, analysis_id=other.analysis_id)
+    assert kept == other
 
 
 # --- credentials -----------------------------------------------------------------------------

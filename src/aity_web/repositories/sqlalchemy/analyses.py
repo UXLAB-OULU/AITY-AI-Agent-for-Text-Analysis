@@ -71,17 +71,6 @@ class SqlAlchemyAnalysisRepository(SqlRepo, AnalysisRepository):
             raise NotFoundError(f"document {result.document_id} not found")
         if doc_session != result.session_id:
             raise ValueError("result.session_id is not the document's session")
-        if result.served_from_analysis_id is not None:
-            source = (
-                await self._execute(
-                    select(analysis_results.c.analysis_id).where(
-                        analysis_results.c.analysis_id == result.served_from_analysis_id,
-                        analysis_results.c.user_id == user_id,
-                    )
-                )
-            ).first()
-            if source is None:
-                raise NotFoundError(f"analysis {result.served_from_analysis_id} not found")
         await self._insert(
             insert(analysis_results).values(**to_row(result)),
             f"analysis id {result.analysis_id} already exists, or its document is gone",
@@ -132,4 +121,3 @@ class SqlAlchemyAnalysisRepository(SqlRepo, AnalysisRepository):
         ).first()
         if deleted is None:
             raise NotFoundError(f"analysis {analysis_id} not found")
-        # copies served from it: served_from_analysis_id -> NULL (ON DELETE SET NULL)

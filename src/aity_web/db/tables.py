@@ -130,14 +130,6 @@ analysis_results = Table(
     # cache key (lookup arrives in W6, ADR-008)
     Column("content_hash", String(64), nullable=False),
     Column("cache_key_version", Integer, nullable=False),
-    Column(
-        "served_from_analysis_id", Uuid,
-        ForeignKey(
-            "analysis_results.analysis_id",
-            name="fk_analysis_results_served_from", ondelete="SET NULL",
-        ),
-        nullable=True,
-    ),
     # input handling (ADR-007)
     Column("truncated", Boolean, nullable=False),
     Column("truncation_warning", Text, nullable=True),
@@ -165,9 +157,6 @@ analysis_results = Table(
         "status = 'failed' OR token_usage IS NOT NULL", name="ck_analysis_results_token_usage"
     ),
     CheckConstraint(
-        "served_from_analysis_id IS NULL OR status = 'ok'", name="ck_analysis_results_served_ok"
-    ),
-    CheckConstraint(
         "truncated = (truncation_warning IS NOT NULL)", name="ck_analysis_results_truncation"
     ),
     CheckConstraint("finished_at >= created_at", name="ck_analysis_results_times"),
@@ -187,12 +176,6 @@ Index(
     "ix_analysis_results_cache_lookup",
     analysis_results.c.user_id, analysis_results.c.content_hash, analysis_results.c.provider,
     analysis_results.c.model, analysis_results.c.prompt_variant,
-)
-# deleting a result sets served_from_analysis_id = NULL on its copies
-Index(
-    "ix_analysis_results_served_from",
-    analysis_results.c.served_from_analysis_id,
-    postgresql_where=analysis_results.c.served_from_analysis_id.isnot(None),
 )
 
 # BYOK keys (ADR-005): one Fernet token per user and cloud provider

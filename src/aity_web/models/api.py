@@ -220,7 +220,7 @@ class SustainabilityOut(BaseModel):
 
 
 class AnalysisResultOut(BaseModel):
-    """An analysis as the API returns it; cache_hit is reported here, never stored."""
+    """An analysis as the API returns it."""
 
     model_config = _RESPONSE
 
@@ -237,12 +237,11 @@ class AnalysisResultOut(BaseModel):
     sustainability: SustainabilityOut
     truncated: bool
     truncation_warning: str | None
-    cache_hit: bool = False
     created_at: datetime
     finished_at: datetime
 
     @classmethod
-    def from_domain(cls, result: AnalysisResult, *, cache_hit: bool = False) -> AnalysisResultOut:
+    def from_domain(cls, result: AnalysisResult) -> AnalysisResultOut:
         """Build the response from a stored result."""
         return cls(
             analysis_id=result.analysis_id, session_id=result.session_id,
@@ -251,7 +250,7 @@ class AnalysisResultOut(BaseModel):
             payload=result.payload, token_usage=result.token_usage,
             sustainability=SustainabilityOut.from_domain(result.sustainability),
             truncated=result.truncated, truncation_warning=result.truncation_warning,
-            cache_hit=cache_hit, created_at=result.created_at, finished_at=result.finished_at,
+            created_at=result.created_at, finished_at=result.finished_at,
         )
 
 

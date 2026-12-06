@@ -273,8 +273,6 @@ class InMemoryAnalysisRepository(_Repo, AnalysisRepository):
         doc = self._owned_document(user_id, result.document_id)
         if doc.session_id != result.session_id:
             raise ValueError("result.session_id is not the document's session")
-        if result.served_from_analysis_id is not None:
-            self._owned_analysis(user_id, result.served_from_analysis_id)
         if result.analysis_id in self._s.analyses:
             raise ConflictError(f"analysis id {result.analysis_id} already exists")
         self._s.analyses[result.analysis_id] = result
@@ -339,13 +337,8 @@ def _newest_first(rows) -> list[AnalysisResult]:
 
 
 def _delete_analysis(state: _State, analysis_id: UUID) -> None:
-    """Delete one result; copies served from it lose the link (ON DELETE SET NULL)."""
+    """Delete one result."""
     del state.analyses[analysis_id]
-    for aid, a in list(state.analyses.items()):
-        if a.served_from_analysis_id == analysis_id:
-            state.analyses[aid] = AnalysisResult.model_validate(
-                {**a.model_dump(), "served_from_analysis_id": None}
-            )
 
 
 class InMemoryUnitOfWork(UnitOfWork):
