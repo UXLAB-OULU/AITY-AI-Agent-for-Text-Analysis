@@ -13,19 +13,24 @@ Request and response bodies for the web API are separate from the stored domain 
 | Save API key | provider and key | the key's provider, mask and timestamps |
 | List API keys | none | provider, mask and timestamps per key |
 | Check API key | none | the provider and `valid: true` |
-| Create session | name, optional description | the session |
+| List providers | none | each provider with its display name, whether it needs an API key, and its models (id, name, tier, default, context window, latency hint) |
+| Create session | name, optional description | the session with its document count |
+| List or read sessions | none | the sessions with their document counts |
 | Update session | any of name and description | the session |
 | Delete session | none | no content |
 | Upload document | multipart file | the document |
+| List or read documents | none | the documents |
+| Delete document | none | no content |
 | Start analysis | provider and model | accepted (runs as a job) |
-| Read analysis | none | the analysis |
+| List or read analyses | none | the analyses, failed ones included |
+| Delete analysis | none | no content |
 
 ## Principles
 
 - Request bodies refuse unknown fields, so a client cannot sneak in extras such as a prompt variant.
 - Responses never include internal fields: user ids, stored text paths and hashes, the cache key and server-side sustainability warnings. Password hashes, login tokens and API keys never appear in any response.
 - Account and key bodies only cap their size; the account and key rules are checked by the services, so their messages stay the same everywhere.
-- A cache-hit flag appears in responses only; it is never stored.
+- The provider list leaves out the catalogue's internal fields (options, prompt profile, notes, smoke-test dates).
 - In a session update, an omitted field stays unchanged, a null or blank description clears it, and the name cannot be null.
 
 See [domain models](domain-models.md).

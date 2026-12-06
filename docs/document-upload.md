@@ -12,6 +12,16 @@ Extraction runs on bytes in memory, so original PDF and DOCX files never touch t
 
 Every rejection carries a message that is safe to show to the user, with no file content or library details.
 
+## Upload over HTTP
+
+`POST /api/v1/sessions/{id}/documents` takes a `multipart/form-data` body with exactly one file in the `file` field and answers 201 with the document.
+
+- The session is checked (404 for a missing or foreign one) before the body is read.
+- The body is read as a stream. A declared size above the limit is refused before anything is read; a body without a declared size is cut off as soon as it passes the limit. Either way the answer is 413 `upload_too_large`.
+- The limit is `AITY_MAX_UPLOAD_MB` (default 20 MB) for the file itself, plus a little room for the multipart framing. A file of exactly the limit is accepted.
+- Anything other than one file in the `file` field (no file, two files, extra text fields, a broken body) is 400 `bad_upload`; a body that is not multipart is 415.
+- The file name sent by the browser is only a display name; it never becomes part of a path.
+
 ## Upload order
 
 1. Extract the text.

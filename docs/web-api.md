@@ -8,10 +8,11 @@ The FastAPI app lives in `src/aity_web/api/`. Routes are thin: they check the re
 
 - the master key and the JWT secret (see [secrets](secrets.md)),
 - the database engine (nothing connects yet; the first request does),
-- the model catalogue and the provider registry (used to check API keys),
-- the shared services (accounts, API keys).
+- the model catalogue and the provider registry (used to list providers, check API keys and run analyses),
+- the upload folder, created if missing,
+- the shared services (accounts, API keys, sessions, documents, analyses).
 
-Startup stops the process if a secret is missing or malformed, the model catalogue is invalid, or the database URL is unusable. There is no fallback. On shutdown the database connections are released.
+Startup stops the process if a secret is missing or malformed, the model catalogue is invalid, the upload folder is not set or cannot be created, or the database URL is unusable. There is no fallback. On shutdown the database connections are released.
 
 Tests pass a ready-made runtime built on the in-memory fakes instead, so they need no files and no database.
 
@@ -22,6 +23,8 @@ Tests pass a ready-made runtime built on the in-memory fakes instead, so they ne
 | `AITY_MASTER_KEY_FILE` | `/run/secrets/master.key` | master key file |
 | `AITY_JWT_SECRET_FILE` | `/run/secrets/jwt_secret` | JWT secret file |
 | `AITY_DATABASE_URL` | none (required) | PostgreSQL URL |
+| `AITY_UPLOADS_DIR` | none (required) | folder for the text of uploaded documents (see [upload storage](upload-storage.md)) |
+| `AITY_MAX_UPLOAD_MB` | 20 | largest file accepted by an upload, 1 to 200 MB (see [document upload](document-upload.md)) |
 | `AITY_CORS_ORIGINS` | empty | extra exact origins allowed to call the API (see [cross-site protection](cross-site-protection.md)) |
 | `AITY_API_DOCS` | off | turns on Swagger UI at `/api/docs` and the schema at `/api/openapi.json`; keep it off in production |
 
@@ -31,9 +34,15 @@ Every route is under `/api/v1`:
 
 - `GET /api/v1/health`, a liveness check that does not touch the database;
 - `/api/v1/auth/*`, signup, login, the current user and logout (see [login sessions](login-sessions.md));
-- `/api/v1/apikeys/*`, the user's own provider keys (see [API keys](api-keys.md)).
+- `/api/v1/apikeys/*`, the user's own provider keys (see [API keys](api-keys.md));
+- `GET /api/v1/providers`, the providers and models a user may pick (see [model catalogue](model-catalog.md));
+- `/api/v1/sessions` and `/api/v1/sessions/{id}`, create, list, read, update and delete sessions (see [sessions](sessions.md));
+- `POST` and `GET /api/v1/sessions/{id}/documents`, `GET` and `DELETE /api/v1/documents/{id}`, upload, list, read and delete documents (see [document upload](document-upload.md));
+- `GET /api/v1/sessions/{id}/analyses`, `GET /api/v1/documents/{id}/analyses`, `GET` and `DELETE /api/v1/analyses/{id}`, read, list and delete stored analyses (see [analysis results](analysis-results.md)).
 
-Everything except health and signup/login needs the login cookie. Sessions, documents and analyses follow in W5, all behind the same login check.
+Collections hang under the session they belong to; a single row is addressed by its own id. Starting analyses, comparisons and syntheses as jobs follows in W5 group D and E.
+
+Everything except health and signup/login needs the login cookie.
 
 Every GET route must be read-only; two tests enforce it (see [cross-site protection](cross-site-protection.md)).
 

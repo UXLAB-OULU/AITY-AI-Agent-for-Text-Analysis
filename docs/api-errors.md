@@ -21,6 +21,10 @@ Every route answers errors with the same body:
 | Invalid API key input | 422 | `invalid_api_key` |
 | API key for a provider that takes none (AITY Built-in) | 422 | `unsupported_provider` |
 | Stored key can no longer be decrypted | 409 | `stored_key_unreadable` |
+| Upload is not multipart | 415 | `unsupported_media_type` |
+| Upload is not exactly one file in the `file` field | 400 | `bad_upload` |
+| Upload larger than `AITY_MAX_UPLOAD_MB` | 413 | `upload_too_large` |
+| Uploaded file cannot become a document | 422 | `unsupported_file_type`, `unreadable_document`, `encrypted_pdf`, `no_text_layer`, `not_utf8`, `empty_document` |
 | Cross-site state change | 403 | `origin_check_failed` |
 | Provider rejected the key | 400 | `provider_auth` |
 | Provider rate limit or no quota left | 429 | `provider_rate_limit` |
@@ -32,6 +36,7 @@ Every route answers errors with the same body:
 - Missing and not-owned rows look the same, so ids of other users cannot be probed.
 - Validation messages name the field and the rule, never the value sent.
 - A provider error carries its sanitised message (see [provider errors](provider-errors.md)); when the provider said when to retry, the response has a `Retry-After` header.
+- An upload rejection carries the extraction step's own message, which says what to fix and never quotes the file.
 - A provider's `bad_request` is 502 because the fault is in the request AITY built, not in the user's input.
 - For unexpected errors only the exception type is logged by the handler.
 

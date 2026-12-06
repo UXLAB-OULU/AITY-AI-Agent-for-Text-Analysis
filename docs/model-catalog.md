@@ -12,6 +12,10 @@ The catalogue (`config/models.json`) lists which models AITY offers for each pro
 
 AITY Built-in runs a single model on the shared server. The operator picks it with `AITY_OLLAMA_MODEL` (default: the catalogue's default). Other Built-in models stay viewable but cannot be run. Changing the model means restarting the service.
 
+## What users see
+
+`GET /api/v1/providers` lists every offered provider with its selectable models and marks one default per provider. AITY Built-in shows only the operator's active model. Options, prompt profiles, notes and smoke-test dates stay on the server. The list says whether a provider needs an API key; whether the user has saved one comes from the API key routes.
+
 ## Loading
 
 The catalogue is loaded and validated at startup, so a broken file fails early rather than at the first analysis. To see what providers currently offer, see [model list fetching](model-list-fetching.md).
