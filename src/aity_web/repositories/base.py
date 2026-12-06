@@ -44,10 +44,10 @@ class _Unset(Enum):
         return "UNSET"
 
 
-UNSET: Final = _Unset.UNSET
-"""Marker for a field that update() must leave as it is."""
-
 Unset = Literal[_Unset.UNSET]
+
+UNSET: Final[Unset] = _Unset.UNSET
+"""Marker for a field that update() must leave as it is."""
 
 DEFAULT_PAGE_SIZE = 50
 
