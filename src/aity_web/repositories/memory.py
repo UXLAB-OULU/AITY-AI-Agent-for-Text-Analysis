@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
@@ -253,6 +253,17 @@ class InMemoryDocumentRepository(_Repo, DocumentRepository):
         self._owned_session(user_id, session_id)
         rows = [d for d in self._s.documents.values() if d.session_id == session_id]
         return sorted(rows, key=lambda d: (d.uploaded_at, str(d.id)))
+
+    async def count_by_session(
+        self, *, user_id: UUID, session_ids: Collection[UUID]
+    ) -> dict[UUID, int]:
+        """Count documents per session; sessions with none, or not the user's, are left out."""
+        wanted = set(session_ids)
+        counts: dict[UUID, int] = {}
+        for d in self._s.documents.values():
+            if d.user_id == user_id and d.session_id in wanted:
+                counts[d.session_id] = counts.get(d.session_id, 0) + 1
+        return counts
 
     async def delete(self, *, user_id: UUID, document_id: UUID) -> Document:
         """Delete a document and its analyses; return the deleted row."""

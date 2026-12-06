@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Collection
 from uuid import UUID
 
 from aity_web.models import Session
@@ -42,6 +43,13 @@ class SessionService:
         """Return one of the user's sessions."""
         async with self._uow_factory() as uow:
             return await uow.sessions.get(user_id=user_id, session_id=session_id)
+
+    async def document_counts(
+        self, *, user_id: UUID, session_ids: Collection[UUID]
+    ) -> dict[UUID, int]:
+        """Number of documents per session; a session missing from the result has none."""
+        async with self._uow_factory() as uow:
+            return await uow.documents.count_by_session(user_id=user_id, session_ids=session_ids)
 
     async def update(
         self,

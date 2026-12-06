@@ -47,6 +47,16 @@ async def test_create_list_get(store, sessions):
     assert await sessions.get(user_id=alice.id, session_id=s1.id) == s1
 
 
+async def test_document_counts(store, sessions, documents):
+    alice = await add_user(store)
+    full = await sessions.create(user_id=alice.id, name="full")
+    empty = await sessions.create(user_id=alice.id, name="empty")
+    for name in ("a.txt", "b.txt"):
+        await documents.upload(user_id=alice.id, session_id=full.id, filename=name, data=b"some text")
+    counts = await sessions.document_counts(user_id=alice.id, session_ids=[full.id, empty.id])
+    assert counts == {full.id: 2}
+
+
 async def test_create_validates(store, sessions):
     alice = await add_user(store)
     with pytest.raises(ValidationError):

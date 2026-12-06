@@ -464,6 +464,21 @@ async def test_document_add_get_list(world):
         assert [d.id for d in await uow.documents.list_for_session(user_id=alice, session_id=sid)] == [doc.id, later.id]
 
 
+async def test_document_count_by_session(world):
+    be, alice, bob, sid, doc, _ = world
+    await make_document(be, alice, sid, uploaded_at=T0 + timedelta(minutes=5))
+    empty_sid = await make_session(be, alice, "empty")
+    bobs_sid = await make_session(be, bob, "bob's")
+    await make_document(be, bob, bobs_sid)
+    async with be.uow() as uow:
+        counts = await uow.documents.count_by_session(
+            user_id=alice, session_ids=[sid, empty_sid, bobs_sid, uuid4()]
+        )
+        assert counts == {sid: 2}  # empty, other users' and missing sessions are left out
+        assert await uow.documents.count_by_session(user_id=alice, session_ids=[]) == {}
+        assert await uow.documents.count_by_session(user_id=bob, session_ids=[sid, bobs_sid]) == {bobs_sid: 1}
+
+
 async def test_document_add_checks(world):
     be, alice, bob, sid, doc, _ = world
     async with be.uow() as uow:

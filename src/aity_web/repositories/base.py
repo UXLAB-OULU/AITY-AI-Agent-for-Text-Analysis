@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Collection
 from datetime import datetime
 from enum import Enum
 from typing import Final, Literal
@@ -130,6 +131,12 @@ class DocumentRepository(ABC):
     @abstractmethod
     async def list_for_session(self, *, user_id: UUID, session_id: UUID) -> list[Document]:
         """List a session's documents, oldest upload first."""
+
+    @abstractmethod
+    async def count_by_session(
+        self, *, user_id: UUID, session_ids: Collection[UUID]
+    ) -> dict[UUID, int]:
+        """Count documents per session; sessions with none, or not the user's, are left out."""
 
     @abstractmethod
     async def delete(self, *, user_id: UUID, document_id: UUID) -> Document:

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from uuid import UUID
 
-from sqlalchemy import delete, insert, select
+from sqlalchemy import delete, func, insert, select
 
 from aity_web.db.tables import documents, sessions
 from aity_web.models import Document
@@ -60,6 +61,20 @@ class SqlAlchemyDocumentRepository(SqlRepo, DocumentRepository):
             .order_by(documents.c.uploaded_at, documents.c.id)
         )
         return [Document.model_validate(r) for r in result]
+
+    async def count_by_session(
+        self, *, user_id: UUID, session_ids: Collection[UUID]
+    ) -> dict[UUID, int]:
+        """Count documents per session; sessions with none, or not the user's, are left out."""
+        ids = set(session_ids)
+        if not ids:
+            return {}
+        result = await self._execute(
+            select(documents.c.session_id, func.count())
+            .where(documents.c.user_id == user_id, documents.c.session_id.in_(ids))
+            .group_by(documents.c.session_id)
+        )
+        return {session_id: count for session_id, count in result}
 
     async def delete(self, *, user_id: UUID, document_id: UUID) -> Document:
         """Delete a document and its analyses; return the deleted row."""
