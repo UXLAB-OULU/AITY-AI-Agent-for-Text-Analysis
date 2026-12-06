@@ -3,17 +3,12 @@
 from __future__ import annotations
 
 import os
-import sys
+import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:  # pragma: no cover - Python 3.10
-    import tomli as tomllib
 
 CONSTANTS_ENV = "AITY_SUSTAINABILITY_CONSTANTS"
 DEFAULT_CONSTANTS_FILE = Path(__file__).resolve().parents[1] / "config" / "sustainability_constants.toml"

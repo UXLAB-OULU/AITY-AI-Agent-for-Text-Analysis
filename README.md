@@ -66,6 +66,7 @@ Design notes live in [`docs/`](docs/), one note per aspect. Code docstrings only
 
 **Overview**
 - [Architecture overview](docs/architecture-overview.md)
+- [Python version](docs/python-version.md)
 - [Domain models](docs/domain-models.md)
 - [API models](docs/api-models.md)
 

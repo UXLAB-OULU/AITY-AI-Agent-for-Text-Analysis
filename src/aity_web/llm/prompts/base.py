@@ -41,7 +41,7 @@ class PromptVariantNotAvailableError(LookupError):
 
 
 def _identifiers(text: str) -> set[str]:
-    """$name / ${name} identifiers in a template (Template.get_identifiers is 3.11+)."""
+    """$name / ${name} identifiers in a template; a stray '$' raises ValueError."""
     found: set[str] = set()
     for match in Template.pattern.finditer(text):
         if match.group("invalid") is not None:

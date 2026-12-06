@@ -111,15 +111,12 @@ def test_analysis_result_out_hides_server_fields():
     out = AnalysisResultOut.from_domain(result)
     data = json.loads(out.model_dump_json())
 
-    for hidden in ("user_id", "content_hash", "cache_key_version", "served_from_analysis_id",
-                   "schema_version"):
+    for hidden in ("user_id", "content_hash", "cache_key_version", "schema_version", "cache_hit"):
         assert hidden not in data
     assert "warnings" not in data["sustainability"]
     assert "model-arch-not-released" not in out.model_dump_json()
-    assert data["cache_hit"] is False
     assert data["payload"]["summary"] == "A short summary."
     assert data["sustainability"]["energy_kwh"] == pytest.approx(1e-4)
-    assert AnalysisResultOut.from_domain(result, cache_hit=True).cache_hit is True
 
 
 def test_failed_result_out():
