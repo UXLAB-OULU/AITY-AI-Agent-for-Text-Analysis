@@ -1,4 +1,6 @@
-"""Request and response bodies for the API: errors, health, sessions, documents and analyses."""
+"""Request and response bodies for the API: errors, health, accounts, keys, sessions, documents,
+providers and analyses.
+"""
 
 from __future__ import annotations
 
@@ -189,6 +191,33 @@ class DocumentOut(BaseModel):
         )
 
 
+# --- providers ---
+
+
+class ModelOut(BaseModel):
+    """A model the user may pick for a new analysis."""
+
+    model_config = _RESPONSE
+
+    id: str
+    display_name: str
+    tier: str
+    default: bool
+    context_window: int | None
+    latency_hint: str
+
+
+class ProviderOut(BaseModel):
+    """A provider with the models it offers now; requires_api_key marks the BYOK providers."""
+
+    model_config = _RESPONSE
+
+    name: ProviderName
+    display_name: str
+    requires_api_key: bool
+    models: list[ModelOut]
+
+
 # --- analyses ---
 
 
@@ -265,6 +294,8 @@ __all__ = [
     "ErrorDetail",
     "ErrorOut",
     "HealthOut",
+    "ModelOut",
+    "ProviderOut",
     "SessionCreate",
     "SessionOut",
     "SessionUpdate",

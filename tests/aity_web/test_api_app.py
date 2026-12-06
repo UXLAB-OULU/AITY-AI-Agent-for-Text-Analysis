@@ -22,6 +22,7 @@ from aity_web.services.apikey_service import (
     UnsupportedKeyProviderError,
 )
 from aity_web.services.crypto import SecretFileError
+from aity_web.services.upload_storage import UploadsDirNotConfiguredError
 
 from _api_fixtures import client_for, make_runtime
 
@@ -52,9 +53,12 @@ def secret_files(tmp_path):
 # --- startup ---
 
 
-async def test_startup_loads_runtime_and_shutdown_releases_it(secret_files):
+async def test_startup_loads_runtime_and_shutdown_releases_it(secret_files, tmp_path):
     master, jwt = secret_files
-    app = create_app(Settings(master_key_file=master, jwt_secret_file=jwt, database_url=DB_URL))
+    uploads = tmp_path / "var" / "uploads"
+    app = create_app(Settings(
+        master_key_file=master, jwt_secret_file=jwt, database_url=DB_URL, uploads_dir=uploads,
+    ))
     assert app.state.runtime is None
     async with app.router.lifespan_context(app):
         runtime = app.state.runtime
@@ -62,6 +66,7 @@ async def test_startup_loads_runtime_and_shutdown_releases_it(secret_files):
         assert runtime.engine is not None
         assert runtime.jwt_secret == b"j" * 40
         assert "j" * 40 not in repr(runtime)
+        assert runtime.storage.root == uploads.resolve() and uploads.is_dir()  # created at startup
     assert app.state.runtime is None
 
 
@@ -93,11 +98,20 @@ async def test_startup_fails_with_short_jwt_secret(secret_files):
             pass
 
 
-async def test_startup_fails_without_database_url(secret_files, monkeypatch):
+async def test_startup_fails_without_database_url(secret_files, monkeypatch, tmp_path):
     monkeypatch.delenv("AITY_DATABASE_URL", raising=False)
     master, jwt = secret_files
-    app = create_app(Settings(master_key_file=master, jwt_secret_file=jwt))
+    app = create_app(Settings(master_key_file=master, jwt_secret_file=jwt, uploads_dir=tmp_path))
     with pytest.raises(DatabaseConfigError):
+        async with app.router.lifespan_context(app):
+            pass
+
+
+async def test_startup_fails_without_uploads_dir(secret_files, monkeypatch):
+    monkeypatch.delenv("AITY_UPLOADS_DIR", raising=False)
+    master, jwt = secret_files
+    app = create_app(Settings(master_key_file=master, jwt_secret_file=jwt, database_url=DB_URL))
+    with pytest.raises(UploadsDirNotConfiguredError):
         async with app.router.lifespan_context(app):
             pass
 

@@ -6,7 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from aity_web.api.settings import Settings, SettingsError, normalize_origin
+from aity_web.api.settings import (
+    DEFAULT_MAX_UPLOAD_MB,
+    MIB,
+    Settings,
+    SettingsError,
+    normalize_origin,
+)
 
 
 def test_defaults_are_production_safe():
@@ -84,3 +90,22 @@ def test_settings_constructor_checks_origins_too():
 )
 def test_normalize_origin(value, expected):
     assert normalize_origin(value) == expected
+
+
+def test_uploads_dir_and_upload_limit():
+    s = Settings.from_env({"AITY_UPLOADS_DIR": " ./var/uploads ", "AITY_MAX_UPLOAD_MB": " 5 "})
+    assert s.uploads_dir == Path("./var/uploads")
+    assert s.max_upload_bytes == 5 * MIB
+    assert Settings.from_env({}).max_upload_bytes == DEFAULT_MAX_UPLOAD_MB * MIB
+    assert Settings.from_env({}).uploads_dir is None
+
+
+@pytest.mark.parametrize("bad", ["0", "-1", "1.5", "ten", "201"])
+def test_upload_limit_rejects_bad_values(bad):
+    with pytest.raises(SettingsError, match="AITY_MAX_UPLOAD_MB"):
+        Settings.from_env({"AITY_MAX_UPLOAD_MB": bad})
+
+
+def test_upload_limit_checked_when_built_directly():
+    with pytest.raises(SettingsError, match="upload limit"):
+        Settings(max_upload_bytes=0)

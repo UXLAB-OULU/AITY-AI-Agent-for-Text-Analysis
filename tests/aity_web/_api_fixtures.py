@@ -3,21 +3,32 @@
 from __future__ import annotations
 
 import os
+import tempfile
+from pathlib import Path
+from uuid import uuid4
 
 import httpx
 from cryptography.fernet import Fernet
 from fastapi import FastAPI
 
 from aity_web.api.runtime import Runtime
+from aity_web.llm.registry import LLMProviderRegistry, build_default_registry
 from aity_web.repositories.memory import InMemoryStore
+from aity_web.services.analysis_service import AnalysisService
 from aity_web.services.apikey_service import ApiKeyService
 from aity_web.services.auth_service import AuthService
 from aity_web.services.crypto import FernetCipher
+from aity_web.services.document_service import DocumentService
+from aity_web.services.session_service import SessionService
+from aity_web.services.upload_storage import UploadStorage
 
 from _service_fixtures import TEST_BCRYPT_ROUNDS, StepClock
 
 BASE_URL = "https://test"  # https so the Secure cookie is sent (ADR-005 §6.8)
 PASSWORD = "correct horse battery"
+
+# one folder for the whole run, removed at exit; each runtime gets its own sub-folder
+_UPLOADS = tempfile.TemporaryDirectory(prefix="aity-api-tests-")
 
 
 class FakeKeyRegistry:
@@ -34,19 +45,35 @@ class FakeKeyRegistry:
 
 
 def make_runtime(
-    store: InMemoryStore | None = None, *, registry: FakeKeyRegistry | None = None
+    store: InMemoryStore | None = None,
+    *,
+    registry: FakeKeyRegistry | None = None,
+    uploads_dir: Path | None = None,
+    providers: LLMProviderRegistry | None = None,
 ) -> Runtime:
-    """A runtime on the in-memory fakes with a fresh master key and JWT secret."""
+    """A runtime on the in-memory fakes with a fresh master key, JWT secret and upload folder.
+
+    `registry` stands in for key checks only; `providers` is the catalogue registry behind
+    GET /providers and the analysis service (the real one by default; it makes no calls).
+    """
     store = store or InMemoryStore(clock=StepClock())
+    storage = UploadStorage(uploads_dir or Path(_UPLOADS.name) / uuid4().hex)
+    providers = providers or build_default_registry()
+    apikeys = ApiKeyService(
+        store.uow_factory,
+        FernetCipher(Fernet.generate_key()),
+        registry=registry or FakeKeyRegistry(),  # type: ignore[arg-type]
+    )
     return Runtime(
         jwt_secret=os.urandom(32),
         uow_factory=store.uow_factory,
+        registry=providers,
+        storage=storage,
         auth_service=AuthService(store.uow_factory, bcrypt_rounds=TEST_BCRYPT_ROUNDS),
-        apikey_service=ApiKeyService(
-            store.uow_factory,
-            FernetCipher(Fernet.generate_key()),
-            registry=registry or FakeKeyRegistry(),  # type: ignore[arg-type]
-        ),
+        apikey_service=apikeys,
+        session_service=SessionService(store.uow_factory, storage),
+        document_service=DocumentService(store.uow_factory, storage, clock=StepClock()),
+        analysis_service=AnalysisService(store.uow_factory, storage, apikeys, registry=providers),
     )
 
 

@@ -27,6 +27,8 @@ fastapi>=0.115
 # [standard] adds uvloop/httptools and python-dotenv for --env-file
 uvicorn[standard]>=0.30
 PyJWT>=2.8
+# streaming multipart parser for document uploads (0.0.18+ fixes CVE-2024-53981)
+python-multipart>=0.0.18
 
 # [crypto] pulls in cryptography so owner-password-only (AES) PDFs can be opened
 pypdf[crypto]>=5.0

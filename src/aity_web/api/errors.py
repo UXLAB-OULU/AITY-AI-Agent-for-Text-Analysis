@@ -27,6 +27,15 @@ from aity_web.services.auth_service import (
     RegistrationError,
     UsernameTakenError,
 )
+from aity_web.services.text_extraction import (
+    DocumentRejectedError,
+    EmptyDocumentError,
+    EncryptedPdfError,
+    NoTextLayerError,
+    NotUtf8Error,
+    UnreadableDocumentError,
+    UnsupportedFileTypeError,
+)
 
 log = logging.getLogger(__name__)
 
@@ -50,6 +59,16 @@ _HTTP_CODES: Mapping[int, str] = {
     415: "unsupported_media_type",
 }
 _VALIDATION_ERRORS_SHOWN = 5
+
+#: Error code per upload rejection; the message is the exception's own user-safe text.
+DOCUMENT_REJECTED_CODES: Mapping[type[DocumentRejectedError], str] = {
+    UnsupportedFileTypeError: "unsupported_file_type",
+    UnreadableDocumentError: "unreadable_document",
+    EncryptedPdfError: "encrypted_pdf",
+    NoTextLayerError: "no_text_layer",
+    NotUtf8Error: "not_utf8",
+    EmptyDocumentError: "empty_document",
+}
 
 
 class ApiError(Exception):
@@ -151,6 +170,14 @@ async def _registration_error(request: Request, exc: RegistrationError) -> JSONR
     return error_response(422, code, str(exc))
 
 
+async def _document_rejected(request: Request, exc: DocumentRejectedError) -> JSONResponse:
+    """The upload cannot become a document; the message says why and holds no file content."""
+    code = next(
+        (c for cls, c in DOCUMENT_REJECTED_CODES.items() if isinstance(exc, cls)), "document_rejected"
+    )
+    return error_response(422, code, str(exc))
+
+
 async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
     """Anything else: 500 with a fixed message; only the exception type is logged here."""
     log.error("unhandled %s on %s %s", type(exc).__name__, request.method, request.url.path)
@@ -170,6 +197,7 @@ def install_exception_handlers(app: FastAPI) -> None:
         (InvalidCredentialsError, _invalid_credentials),
         (UsernameTakenError, _username_taken),
         (RegistrationError, _registration_error),
+        (DocumentRejectedError, _document_rejected),
         (Exception, _unhandled),
     ]
     for exc_class, handler in handlers:
@@ -184,6 +212,7 @@ def _describe(err: Mapping[str, Any]) -> str:
 
 
 __all__ = [
+    "DOCUMENT_REJECTED_CODES",
     "PROVIDER_ERROR_STATUS",
     "ApiError",
     "error_response",

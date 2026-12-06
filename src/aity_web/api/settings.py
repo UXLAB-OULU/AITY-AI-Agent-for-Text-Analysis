@@ -10,9 +10,15 @@ from urllib.parse import urlsplit
 
 from aity_web.db.engine import DATABASE_URL_ENV
 from aity_web.services.crypto import JWT_SECRET_FILE_ENV, MASTER_KEY_FILE_ENV
+from aity_web.services.upload_storage import UPLOADS_DIR_ENV
 
 CORS_ORIGINS_ENV = "AITY_CORS_ORIGINS"
 API_DOCS_ENV = "AITY_API_DOCS"
+MAX_UPLOAD_MB_ENV = "AITY_MAX_UPLOAD_MB"
+
+MIB = 1024 * 1024
+DEFAULT_MAX_UPLOAD_MB = 20
+MAX_UPLOAD_MB_CEILING = 200
 
 _TRUE = frozenset({"1", "true", "yes", "on"})
 _FALSE = frozenset({"", "0", "false", "no", "off"})
@@ -32,12 +38,16 @@ class Settings:
     database_url: str | None = None
     cors_origins: tuple[str, ...] = ()
     docs_enabled: bool = False
+    uploads_dir: Path | None = None
+    max_upload_bytes: int = DEFAULT_MAX_UPLOAD_MB * MIB
 
     def __post_init__(self) -> None:
-        """Normalise and check the CORS origins."""
+        """Normalise and check the CORS origins; check the upload limit."""
         object.__setattr__(
             self, "cors_origins", tuple(parse_origin_setting(o) for o in self.cors_origins)
         )
+        if not 0 < self.max_upload_bytes <= MAX_UPLOAD_MB_CEILING * MIB:
+            raise SettingsError(f"the upload limit must be 1 to {MAX_UPLOAD_MB_CEILING} MB")
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
@@ -51,6 +61,10 @@ class Settings:
                 part.strip() for part in env.get(CORS_ORIGINS_ENV, "").split(",") if part.strip()
             ),
             docs_enabled=_parse_bool(API_DOCS_ENV, env.get(API_DOCS_ENV, "")),
+            uploads_dir=_optional_path(env.get(UPLOADS_DIR_ENV)),
+            max_upload_bytes=MIB * _parse_megabytes(
+                MAX_UPLOAD_MB_ENV, env.get(MAX_UPLOAD_MB_ENV, "")
+            ),
         )
 
 
@@ -93,6 +107,18 @@ def _optional_path(value: str | None) -> Path | None:
     return Path(value) if value else None
 
 
+def _parse_megabytes(name: str, value: str) -> int:
+    """Parse a whole number of megabytes (MiB); empty means the default."""
+    text = value.strip()
+    if not text:
+        return DEFAULT_MAX_UPLOAD_MB
+    if not text.isdigit() or not 0 < int(text) <= MAX_UPLOAD_MB_CEILING:
+        raise SettingsError(
+            f"{name} must be a whole number from 1 to {MAX_UPLOAD_MB_CEILING}; got {value!r}"
+        )
+    return int(text)
+
+
 def _parse_bool(name: str, value: str) -> bool:
     """Parse a yes/no setting; anything unclear is an error, not a silent False."""
     text = value.strip().lower()
@@ -106,6 +132,9 @@ def _parse_bool(name: str, value: str) -> bool:
 __all__ = [
     "API_DOCS_ENV",
     "CORS_ORIGINS_ENV",
+    "DEFAULT_MAX_UPLOAD_MB",
+    "MAX_UPLOAD_MB_ENV",
+    "MIB",
     "Settings",
     "SettingsError",
     "normalize_origin",

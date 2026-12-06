@@ -9,10 +9,15 @@ from fastapi import Depends, Request
 from aity_web.api.cookies import SESSION_COOKIE, clear_session_cookie_header
 from aity_web.api.errors import ApiError
 from aity_web.api.runtime import Runtime
+from aity_web.api.settings import Settings
 from aity_web.api.tokens import TokenError, decode_token
+from aity_web.llm.registry import LLMProviderRegistry
 from aity_web.models import User
+from aity_web.services.analysis_service import AnalysisService
 from aity_web.services.apikey_service import ApiKeyService
 from aity_web.services.auth_service import AuthService
+from aity_web.services.document_service import DocumentService
+from aity_web.services.session_service import SessionService
 
 
 def get_runtime(request: Request) -> Runtime:
@@ -21,6 +26,31 @@ def get_runtime(request: Request) -> Runtime:
     if runtime is None:
         raise RuntimeError("the API runtime is not available: the app has not started")
     return runtime
+
+
+def get_settings(request: Request) -> Settings:
+    """Return the settings the app was created with."""
+    return request.app.state.settings
+
+
+def get_registry(request: Request) -> LLMProviderRegistry:
+    """Return the shared provider registry (model catalogue and pinned models)."""
+    return get_runtime(request).registry
+
+
+def get_session_service(request: Request) -> SessionService:
+    """Return the shared SessionService."""
+    return get_runtime(request).session_service
+
+
+def get_document_service(request: Request) -> DocumentService:
+    """Return the shared DocumentService."""
+    return get_runtime(request).document_service
+
+
+def get_analysis_service(request: Request) -> AnalysisService:
+    """Return the shared AnalysisService."""
+    return get_runtime(request).analysis_service
 
 
 def get_auth_service(request: Request) -> AuthService:
@@ -62,18 +92,33 @@ def _not_authenticated(*, clear_cookie: bool) -> ApiError:
 
 
 RuntimeDep = Annotated[Runtime, Depends(get_runtime)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+RegistryDep = Annotated[LLMProviderRegistry, Depends(get_registry)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 ApiKeyServiceDep = Annotated[ApiKeyService, Depends(get_apikey_service)]
+SessionServiceDep = Annotated[SessionService, Depends(get_session_service)]
+DocumentServiceDep = Annotated[DocumentService, Depends(get_document_service)]
+AnalysisServiceDep = Annotated[AnalysisService, Depends(get_analysis_service)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 __all__ = [
+    "AnalysisServiceDep",
     "ApiKeyServiceDep",
     "AuthServiceDep",
     "CurrentUser",
+    "DocumentServiceDep",
+    "RegistryDep",
     "RuntimeDep",
+    "SessionServiceDep",
+    "SettingsDep",
+    "get_analysis_service",
     "get_apikey_service",
     "get_auth_service",
     "get_current_user",
+    "get_document_service",
+    "get_registry",
     "get_runtime",
+    "get_session_service",
+    "get_settings",
     "user_from_token",
 ]

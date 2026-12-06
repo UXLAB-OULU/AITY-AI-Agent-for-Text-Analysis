@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -13,6 +14,7 @@ from aity_web.repositories.memory import InMemoryStore
 
 from _api_fixtures import FakeKeyRegistry, client_for, make_runtime, register
 from _service_fixtures import StepClock
+from test_repository_contract import build_analysis
 
 pytestmark = pytest.mark.asyncio
 
@@ -23,9 +25,18 @@ READ_ONLY_GET_PATHS = {
     "/api/v1/auth/me",
     "/api/v1/apikeys",
     "/api/v1/apikeys/{provider}",
+    "/api/v1/providers",
+    "/api/v1/sessions",
+    "/api/v1/sessions/{session_id}",
+    "/api/v1/sessions/{session_id}/documents",
+    "/api/v1/sessions/{session_id}/analyses",
+    "/api/v1/documents/{document_id}",
+    "/api/v1/documents/{document_id}/analyses",
+    "/api/v1/analyses/{analysis_id}",
 }
 
 #: Values tried for each path parameter: existing rows, missing rows and invalid input.
+#: Row ids are added by the walk once the rows exist.
 PATH_SAMPLES: dict[str, tuple[str, ...]] = {
     "provider": ("openai", "anthropic", "ollama", "not-a-provider"),
 }
@@ -38,13 +49,23 @@ def _get_paths(app) -> set[str]:
     return {path for path, ops in app.openapi()["paths"].items() if "get" in ops}
 
 
-def _expand(path: str) -> list[str]:
+def _expand(path: str, samples: dict[str, tuple[str, ...]]) -> list[str]:
     """Every combination of sample values for the path's parameters."""
     urls = [path]
     for name in _PARAM.findall(path):
-        assert name in PATH_SAMPLES, f"add sample values for path parameter {name!r} of {path}"
-        urls = [u.replace(f"{{{name}}}", value) for u in urls for value in PATH_SAMPLES[name]]
+        assert name in samples, f"add sample values for path parameter {name!r} of {path}"
+        urls = [u.replace(f"{{{name}}}", value) for u in urls for value in samples[name]]
     return urls
+
+
+def _id_samples(existing: UUID) -> tuple[str, ...]:
+    """An existing row, a missing one and a value that is not a UUID."""
+    return (str(existing), str(uuid4()), "not-a-uuid")
+
+
+def _files(root) -> list[str]:
+    """Every file under the upload folder."""
+    return sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
 
 
 async def test_every_get_route_is_reviewed_as_read_only():
@@ -55,22 +76,45 @@ async def test_every_get_route_is_reviewed_as_read_only():
 async def test_no_get_route_changes_state():
     store = InMemoryStore(clock=StepClock())
     registry = FakeKeyRegistry()
-    app = create_app(Settings(), runtime=make_runtime(store, registry=registry))
+    runtime = make_runtime(store, registry=registry)
+    app = create_app(Settings(), runtime=runtime)
 
     async with client_for(app) as user:
         await register(user)
         for provider, key in (("openai", "sk-proj-abcdefghijklmnopqrstuvwxyz0123"), ("gemini", "AIza-key-9")):
             response = await user.post("/api/v1/apikeys", json={"provider": provider, "api_key": key})
             assert response.status_code == 200
+        response = await user.post("/api/v1/sessions", json={"name": "SMS pilot"})
+        session_id = response.json()["id"]
+        response = await user.post(
+            f"/api/v1/sessions/{session_id}/documents",
+            files={"file": ("notes.txt", b"Quantum software libraries.", "text/plain")},
+        )
+        assert response.status_code == 201, response.text
+        document_id = response.json()["id"]
         token = user.cookies[SESSION_COOKIE]
 
+    user_id = _owner(store)
+    async with store.uow_factory() as uow:  # analyses are written by jobs (group D)
+        document = await uow.documents.get(user_id=user_id, document_id=UUID(document_id))
+        analysis = build_analysis(document)
+        await uow.analyses.add(user_id=user_id, result=analysis)
+        await uow.commit()
+
+    samples = {
+        **PATH_SAMPLES,
+        "session_id": _id_samples(UUID(session_id)),
+        "document_id": _id_samples(UUID(document_id)),
+        "analysis_id": _id_samples(analysis.analysis_id),
+    }
     callers = {
         "logged in": {SESSION_COOKIE: token},
         "anonymous": {},
         "stale cookie": {SESSION_COOKIE: "not.a.jwt"},
     }
     before = store._state.copy()
-    urls = sorted(url for path in _get_paths(app) for url in _expand(path))
+    files_before = _files(runtime.storage.root)
+    urls = sorted(url for path in _get_paths(app) for url in _expand(path, samples))
     assert len(urls) > len(READ_ONLY_GET_PATHS)  # parameters were expanded
 
     for label, cookies in callers.items():
@@ -81,6 +125,7 @@ async def test_no_get_route_changes_state():
                 response = await client.get(url)
                 assert response.status_code < 500, (label, url, response.text)
                 assert store._state == before, f"GET {url} ({label}) changed stored state"
+                assert _files(runtime.storage.root) == files_before, f"GET {url} ({label}) changed files"
                 assert registry.calls == [], f"GET {url} ({label}) called a provider"
                 for header in response.headers.get_list("set-cookie"):  # never logs anyone in
                     assert "max-age=0" in header.lower(), (label, url, header)
@@ -88,3 +133,9 @@ async def test_no_get_route_changes_state():
     async with client_for(app) as client:  # the token still works: nothing was revoked
         client.cookies.set(SESSION_COOKIE, token)
         assert (await client.get("/api/v1/auth/me")).status_code == 200
+
+
+def _owner(store: InMemoryStore) -> UUID:
+    """The id of the one registered user."""
+    (user,) = store._state.users.values()
+    return user.id
