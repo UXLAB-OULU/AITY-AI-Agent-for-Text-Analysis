@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, model_validator
 
 from aity_web.llm.types import ProviderName, TokenUsage
+from aity_web.models._result_rules import FailureKind, ResultStatus, check_result_row
 from aity_web.models._types import DOMAIN_CONFIG, Name, Sha256Hex, UtcDatetime
 from aity_web.models.analysis_payload import LLMAnalysisPayload
 from aity_web.models.llm_config import LLMConfig
@@ -15,7 +16,7 @@ from aity_web.models.sustainability import SustainabilityMetrics
 
 ANALYSIS_RESULT_SCHEMA_VERSION = 1
 
-AnalysisStatus = Literal["ok", "partial", "failed"]
+AnalysisStatus = ResultStatus
 
 
 class AnalysisResult(BaseModel):
@@ -57,34 +58,20 @@ class AnalysisResult(BaseModel):
     # Audit
     status: AnalysisStatus
     error: str | None = None
+    failure_kind: FailureKind | None = None  # failed rows only; decides retry (ADR-006 §4.10)
     created_at: UtcDatetime
     finished_at: UtcDatetime
 
     @model_validator(mode="after")
     def _check_consistency(self) -> AnalysisResult:
-        """Enforce the status, payload, error, truncation and timestamp rules of a row."""
-        has_error = bool(self.error and self.error.strip())
-
-        if self.status == "failed":
-            if self.payload is not None:
-                raise ValueError("failed rows carry no payload")
-            if not has_error:
-                raise ValueError("failed rows need an error")
-        else:
-            if self.payload is None:
-                raise ValueError(f"{self.status!r} rows need a payload")
-            if self.token_usage is None:
-                raise ValueError(f"{self.status!r} rows need token_usage")
-            if self.status == "ok" and self.error is not None:
-                raise ValueError("ok rows carry no error")
-            if self.status == "partial" and not has_error:
-                raise ValueError("partial rows need an error listing the payload issues")
-
+        """Enforce the status, payload, error, failure kind, truncation and timestamp rules of a row."""
+        check_result_row(
+            status=self.status, payload=self.payload, token_usage=self.token_usage,
+            error=self.error, failure_kind=self.failure_kind,
+            created_at=self.created_at, finished_at=self.finished_at,
+        )
         if self.truncated != (self.truncation_warning is not None):
             raise ValueError("truncation_warning is set iff truncated")
-
-        if self.finished_at < self.created_at:
-            raise ValueError("finished_at is earlier than created_at")
         return self
 
     @property

@@ -121,6 +121,7 @@ def test_analysis_result_out_hides_server_fields():
 
 def test_failed_result_out():
     result = build_analysis(_doc(), status="failed", payload=None, token_usage=None,
-                            error="provider call failed (TimeoutError)")
+                            error="provider call failed (TimeoutError)", failure_kind="other")
     out = AnalysisResultOut.from_domain(result)
     assert out.payload is None and out.token_usage is None and out.status == "failed"
+    assert out.failure_kind == "other"

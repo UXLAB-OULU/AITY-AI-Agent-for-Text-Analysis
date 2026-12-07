@@ -373,9 +373,13 @@ async def test_mapping_table(world):
     raised = _map(_outcome(status="failed", error="provider call failed (X)", finish_reason=None,
                            usage=TokenUsage()), world.doc)
     assert raised.token_usage is None and raised.payload is None
+    assert raised.failure_kind == "other"  # unclassified failures
 
-    answered = _map(_outcome(status="failed", error="output was not valid JSON"), world.doc)
+    answered = _map(_outcome(status="failed", error="output was not valid JSON",
+                             failure_kind="invalid_json"), world.doc)
     assert answered.token_usage.output_tokens == 2
+    assert answered.failure_kind == "invalid_json"
+    assert ok.failure_kind is None and partial.failure_kind is None
 
     assert {ok.session_id, ok.user_id, ok.document_id} == {
         world.doc.session_id, world.doc.user_id, world.doc.id}

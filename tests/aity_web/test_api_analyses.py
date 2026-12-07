@@ -38,6 +38,7 @@ class World:
             self.failed = build_analysis(
                 doc, created_at=T0.replace(hour=11), status="failed", payload=None,
                 token_usage=None, error="The provider did not answer in time.",
+                failure_kind="other",
             )
             for result in (self.ok, self.failed):
                 await uow.analyses.add(user_id=self.alice_id, result=result)

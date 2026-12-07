@@ -28,6 +28,7 @@ from aity_web.models.analysis_payload import (
     normalize_payload,
     payload_issues,
 )
+from aity_web.models._result_rules import FailureKind
 from aity_web.models.analysis_result import AnalysisResult
 from aity_web.models.document import Document
 from aity_web.models.llm_config import DEFAULT_PROMPT_VARIANT, LLMConfig
@@ -77,6 +78,8 @@ class AnalysisOutcome:
     error: str | None = None
     finish_reason: FinishReason | None = None
     usage: TokenUsage = field(default_factory=TokenUsage)
+    # failed outcomes only; None means "other" (classified by analyze() in a later step)
+    failure_kind: FailureKind | None = None
 
     @property
     def ok(self) -> bool:
@@ -231,9 +234,11 @@ def outcome_to_result(
     if outcome.status == "failed":
         token_usage = outcome.usage if outcome.finish_reason is not None else None
         error = outcome.error or "analysis failed"
+        failure_kind = outcome.failure_kind or "other"
     else:
         token_usage = outcome.usage
         error = "; ".join(outcome.issues) if outcome.status == "partial" else None
+        failure_kind = None
     return AnalysisResult(
         analysis_id=analysis_id,
         session_id=document.session_id,
@@ -250,6 +255,7 @@ def outcome_to_result(
         truncated=False,  # ADR-007
         status=outcome.status,
         error=error,
+        failure_kind=failure_kind,
         created_at=created_at,
         finished_at=finished_at,
     )

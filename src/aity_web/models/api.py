@@ -11,6 +11,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from aity_web.llm.types import ProviderName, TokenUsage
+from aity_web.models._result_rules import FailureKind
 from aity_web.models._types import Name
 from aity_web.models.analysis_payload import LLMAnalysisPayload
 from aity_web.models.analysis_result import AnalysisResult, AnalysisStatus
@@ -261,6 +262,7 @@ class AnalysisResultOut(BaseModel):
     prompt_variant: str
     status: AnalysisStatus
     error: str | None
+    failure_kind: FailureKind | None
     payload: LLMAnalysisPayload | None
     token_usage: TokenUsage | None
     sustainability: SustainabilityOut
@@ -276,7 +278,7 @@ class AnalysisResultOut(BaseModel):
             analysis_id=result.analysis_id, session_id=result.session_id,
             document_id=result.document_id, provider=result.provider, model=result.model,
             prompt_variant=result.prompt_variant, status=result.status, error=result.error,
-            payload=result.payload, token_usage=result.token_usage,
+            failure_kind=result.failure_kind, payload=result.payload, token_usage=result.token_usage,
             sustainability=SustainabilityOut.from_domain(result.sustainability),
             truncated=result.truncated, truncation_warning=result.truncation_warning,
             created_at=result.created_at, finished_at=result.finished_at,

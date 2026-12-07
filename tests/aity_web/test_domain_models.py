@@ -225,12 +225,13 @@ def test_from_attributes():
 
 def test_failed_rows_have_no_payload_and_may_lack_usage():
     r = result(status="failed", payload=None, token_usage=None, error="TimeoutError",
-               sustainability=SustainabilityMetrics.unavailable(120.0, ["no response"]))
+               failure_kind="other", sustainability=SustainabilityMetrics.unavailable(120.0, ["no response"]))
     assert r.payload is None and r.token_usage is None
 
 
 def test_failed_row_may_keep_usage():
-    result(status="failed", payload=None, error="finish_reason=length")
+    r = result(status="failed", payload=None, error="finish_reason=length", failure_kind="length")
+    assert r.failure_kind == "length"
 
 
 @pytest.mark.parametrize(
@@ -243,6 +244,10 @@ def test_failed_row_may_keep_usage():
         {"status": "partial", "error": "  "},
         {"status": "failed", "error": "x"},                        # payload still set
         {"status": "failed", "payload": None},                     # error missing
+        {"status": "failed", "payload": None, "error": "x"},       # failure_kind missing
+        {"failure_kind": "length"},                                # failure_kind on an ok row
+        {"status": "partial", "error": "x", "failure_kind": "other"},
+        {"status": "failed", "payload": None, "error": "x", "failure_kind": "timeout"},
         {"truncated": True},                                       # warning missing
         {"truncation_warning": "dropped the tail"},                # flag missing
         {"finished_at": T0 - timedelta(seconds=1)},
