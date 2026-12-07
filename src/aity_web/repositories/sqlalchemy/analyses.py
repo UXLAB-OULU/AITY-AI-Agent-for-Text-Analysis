@@ -5,23 +5,18 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, insert, select
+from sqlalchemy import delete, insert, select, update
 
 from aity_web.db.tables import analysis_results, documents, sessions
 from aity_web.models import AnalysisResult
+from aity_web.repositories._identity import ANALYSIS_IDENTITY, check_same_identity
 from aity_web.repositories.base import AnalysisRepository, NotFoundError
-from aity_web.repositories.sqlalchemy._common import SqlRepo
-
-_JSONB_FIELDS = ("payload", "token_usage", "sustainability")
+from aity_web.repositories.sqlalchemy._common import SqlRepo, delete_syntheses_using, dump_row
 
 
 def to_row(result: AnalysisResult) -> dict[str, Any]:
     """Convert a result to column values, with the JSON blobs as plain dicts."""
-    row = result.model_dump(exclude=set(_JSONB_FIELDS))
-    for name in _JSONB_FIELDS:
-        value = getattr(result, name)
-        row[name] = None if value is None else value.model_dump(mode="json")
-    return row
+    return dump_row(result)
 
 
 def from_row(row: Any) -> AnalysisResult:
@@ -77,6 +72,20 @@ class SqlAlchemyAnalysisRepository(SqlRepo, AnalysisRepository):
         )
         return result
 
+    async def replace(self, *, user_id: UUID, result: AnalysisResult) -> AnalysisResult:
+        """Overwrite a stored result in place; identity fields may not change."""
+        stored = await self._owned(user_id, result.analysis_id)
+        check_same_identity(stored, result, ANALYSIS_IDENTITY)
+        await self._execute(
+            update(analysis_results)
+            .where(
+                analysis_results.c.analysis_id == result.analysis_id,
+                analysis_results.c.user_id == user_id,
+            )
+            .values(**to_row(result))
+        )
+        return result
+
     async def get(self, *, user_id: UUID, analysis_id: UUID) -> AnalysisResult:
         """Return one of the user's results."""
         return await self._owned(user_id, analysis_id)
@@ -108,7 +117,10 @@ class SqlAlchemyAnalysisRepository(SqlRepo, AnalysisRepository):
         )
 
     async def delete(self, *, user_id: UUID, analysis_id: UUID) -> None:
-        """Delete one result; copies served from it lose their link to it."""
+        """Delete one result and the comparisons and syntheses built on it."""
+        await self._owned(user_id, analysis_id)
+        await delete_syntheses_using(self, [analysis_id])
+        # comparisons go by ON DELETE CASCADE
         deleted = (
             await self._execute(
                 delete(analysis_results)

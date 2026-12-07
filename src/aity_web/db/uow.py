@@ -10,9 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from aity_web.repositories.base import UnitOfWork
 from aity_web.repositories.sqlalchemy import (
     SqlAlchemyAnalysisRepository,
+    SqlAlchemyComparisonRepository,
     SqlAlchemyCredentialRepository,
     SqlAlchemyDocumentRepository,
     SqlAlchemySessionRepository,
+    SqlAlchemySynthesisRepository,
     SqlAlchemyUserRepository,
 )
 
@@ -38,6 +40,8 @@ class SqlAlchemyUnitOfWork(UnitOfWork):
         self.sessions = SqlAlchemySessionRepository(self)
         self.documents = SqlAlchemyDocumentRepository(self)
         self.analyses = SqlAlchemyAnalysisRepository(self)
+        self.comparisons = SqlAlchemyComparisonRepository(self)
+        self.syntheses = SqlAlchemySynthesisRepository(self)
         self.credentials = SqlAlchemyCredentialRepository(self)
 
     def _active_session(self) -> AsyncSession:

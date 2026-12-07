@@ -12,8 +12,10 @@ from uuid import UUID
 from aity_web.models import (
     AnalysisResult,
     CloudProviderName,
+    ComparisonResult,
     Document,
     Session,
+    SynthesisResult,
     User,
     UserApiKey,
 )
@@ -114,7 +116,9 @@ class SessionRepository(ABC):
 
     @abstractmethod
     async def delete(self, *, user_id: UUID, session_id: UUID) -> list[str]:
-        """Delete a session with its documents and analyses; return the text paths to remove."""
+        """Delete a session with its documents, analyses, comparisons and syntheses; return the
+        text paths to remove.
+        """
 
 
 class DocumentRepository(ABC):
@@ -140,7 +144,9 @@ class DocumentRepository(ABC):
 
     @abstractmethod
     async def delete(self, *, user_id: UUID, document_id: UUID) -> Document:
-        """Delete a document and its analyses; return the deleted row."""
+        """Delete a document, its analyses and the comparisons and syntheses built on them;
+        return the deleted row.
+        """
 
 
 class AnalysisRepository(ABC):
@@ -149,6 +155,15 @@ class AnalysisRepository(ABC):
     @abstractmethod
     async def add(self, *, user_id: UUID, result: AnalysisResult) -> AnalysisResult:
         """Insert a result built by the service."""
+
+    @abstractmethod
+    async def replace(self, *, user_id: UUID, result: AnalysisResult) -> AnalysisResult:
+        """Overwrite a stored result in place (a user-triggered retry, ADR-006 §4.10).
+
+        The row keeps its id, owner, session, document, provider, model and prompt variant;
+        a result that differs in any of them raises ValueError. NotFoundError if the row is
+        gone or not the user's.
+        """
 
     @abstractmethod
     async def get(self, *, user_id: UUID, analysis_id: UUID) -> AnalysisResult:
@@ -164,7 +179,73 @@ class AnalysisRepository(ABC):
 
     @abstractmethod
     async def delete(self, *, user_id: UUID, analysis_id: UUID) -> None:
-        """Delete one result; copies served from it lose their link to it."""
+        """Delete one result and the comparisons and syntheses built on it."""
+
+
+class ComparisonRepository(ABC):
+    """Access to a user's comparison results (ADR-010)."""
+
+    @abstractmethod
+    async def add(self, *, user_id: UUID, result: ComparisonResult) -> ComparisonResult:
+        """Insert a result built by the service.
+
+        Both input analyses must be the user's (else NotFoundError) and in the result's
+        session (else ValueError).
+        """
+
+    @abstractmethod
+    async def replace(self, *, user_id: UUID, result: ComparisonResult) -> ComparisonResult:
+        """Overwrite a stored result in place (a user-triggered retry, ADR-006 §4.10).
+
+        The row keeps its id, owner, session, inputs, provider, model and prompt variant;
+        a result that differs in any of them raises ValueError. NotFoundError if the row is
+        gone or not the user's.
+        """
+
+    @abstractmethod
+    async def get(self, *, user_id: UUID, comparison_id: UUID) -> ComparisonResult:
+        """Return one of the user's comparisons."""
+
+    @abstractmethod
+    async def list_for_session(self, *, user_id: UUID, session_id: UUID) -> list[ComparisonResult]:
+        """List a session's comparisons, newest first."""
+
+    @abstractmethod
+    async def delete(self, *, user_id: UUID, comparison_id: UUID) -> None:
+        """Delete one comparison; its input analyses are kept."""
+
+
+class SynthesisRepository(ABC):
+    """Access to a user's synthesis results (ADR-010)."""
+
+    @abstractmethod
+    async def add(self, *, user_id: UUID, result: SynthesisResult) -> SynthesisResult:
+        """Insert a result built by the service, with its inputs in label order.
+
+        Every input analysis must be the user's (else NotFoundError) and in the result's
+        session (else ValueError).
+        """
+
+    @abstractmethod
+    async def replace(self, *, user_id: UUID, result: SynthesisResult) -> SynthesisResult:
+        """Overwrite a stored result in place (a user-triggered retry, ADR-006 §4.10).
+
+        The row keeps its id, owner, session, inputs (same ids, same order), provider, model
+        and prompt variant; a result that differs in any of them raises ValueError and the
+        inputs are never rewritten. NotFoundError if the row is gone or not the user's.
+        """
+
+    @abstractmethod
+    async def get(self, *, user_id: UUID, synthesis_id: UUID) -> SynthesisResult:
+        """Return one of the user's syntheses."""
+
+    @abstractmethod
+    async def list_for_session(self, *, user_id: UUID, session_id: UUID) -> list[SynthesisResult]:
+        """List a session's syntheses, newest first."""
+
+    @abstractmethod
+    async def delete(self, *, user_id: UUID, synthesis_id: UUID) -> None:
+        """Delete one synthesis; its input analyses are kept."""
 
 
 class CredentialRepository(ABC):
@@ -199,6 +280,8 @@ class UnitOfWork(ABC):
     sessions: SessionRepository
     documents: DocumentRepository
     analyses: AnalysisRepository
+    comparisons: ComparisonRepository
+    syntheses: SynthesisRepository
     credentials: CredentialRepository
 
     @abstractmethod

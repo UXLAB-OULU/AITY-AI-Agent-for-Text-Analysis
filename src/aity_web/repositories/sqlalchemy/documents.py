@@ -7,10 +7,10 @@ from uuid import UUID
 
 from sqlalchemy import delete, func, insert, select
 
-from aity_web.db.tables import documents, sessions
+from aity_web.db.tables import analysis_results, documents, sessions
 from aity_web.models import Document
 from aity_web.repositories.base import DocumentRepository, NotFoundError
-from aity_web.repositories.sqlalchemy._common import SqlRepo
+from aity_web.repositories.sqlalchemy._common import SqlRepo, delete_syntheses_using
 
 
 class SqlAlchemyDocumentRepository(SqlRepo, DocumentRepository):
@@ -77,9 +77,18 @@ class SqlAlchemyDocumentRepository(SqlRepo, DocumentRepository):
         return {session_id: count for session_id, count in result}
 
     async def delete(self, *, user_id: UUID, document_id: UUID) -> Document:
-        """Delete a document and its analyses; return the deleted row."""
+        """Delete a document, its analyses and the comparisons and syntheses built on them;
+        return the deleted row.
+        """
         row = await self._owned(user_id, document_id)
-        # analyses go by ON DELETE CASCADE
+        await delete_syntheses_using(
+            self,
+            select(analysis_results.c.analysis_id).where(
+                analysis_results.c.document_id == document_id,
+                analysis_results.c.user_id == user_id,
+            ),
+        )
+        # analyses, and the comparisons over them, go by ON DELETE CASCADE
         await self._execute(
             delete(documents).where(documents.c.id == document_id, documents.c.user_id == user_id)
         )

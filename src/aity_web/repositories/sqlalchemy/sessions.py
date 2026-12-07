@@ -98,7 +98,9 @@ class SqlAlchemySessionRepository(SqlRepo, SessionRepository):
         return await self._save(Session.model_validate({**row.model_dump(), "updated_at": self._now()}))
 
     async def delete(self, *, user_id: UUID, session_id: UUID) -> list[str]:
-        """Delete a session with its documents and analyses; return the text paths to remove."""
+        """Delete a session with its documents, analyses, comparisons and syntheses; return the
+        text paths to remove.
+        """
         await self._owned(user_id, session_id)
         paths = await self._execute(
             select(documents.c.text_path)
@@ -106,7 +108,7 @@ class SqlAlchemySessionRepository(SqlRepo, SessionRepository):
             .order_by(documents.c.uploaded_at, documents.c.id)
         )
         text_paths = list(paths.scalars())
-        # documents and analyses go by ON DELETE CASCADE
+        # documents, analyses, comparisons and syntheses go by ON DELETE CASCADE
         await self._execute(
             delete(sessions).where(sessions.c.id == session_id, sessions.c.user_id == user_id)
         )

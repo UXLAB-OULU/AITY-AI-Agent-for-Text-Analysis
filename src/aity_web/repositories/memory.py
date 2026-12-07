@@ -10,8 +10,10 @@ from uuid import UUID, uuid4
 from aity_web.models import (
     AnalysisResult,
     CloudProviderName,
+    ComparisonResult,
     Document,
     Session,
+    SynthesisResult,
     User,
     UserApiKey,
 )
@@ -19,14 +21,22 @@ from aity_web.repositories.base import (
     DEFAULT_PAGE_SIZE,
     UNSET,
     AnalysisRepository,
+    ComparisonRepository,
     ConflictError,
     CredentialRepository,
     DocumentRepository,
     NotFoundError,
     SessionRepository,
+    SynthesisRepository,
     UnitOfWork,
     Unset,
     UserRepository,
+)
+from aity_web.repositories._identity import (
+    ANALYSIS_IDENTITY,
+    COMPARISON_IDENTITY,
+    SYNTHESIS_IDENTITY,
+    check_same_identity,
 )
 
 Clock = Callable[[], datetime]
@@ -45,6 +55,8 @@ class _State:
     sessions: dict[UUID, Session] = field(default_factory=dict)
     documents: dict[UUID, Document] = field(default_factory=dict)
     analyses: dict[UUID, AnalysisResult] = field(default_factory=dict)
+    comparisons: dict[UUID, ComparisonResult] = field(default_factory=dict)
+    syntheses: dict[UUID, SynthesisResult] = field(default_factory=dict)
     credentials: dict[tuple[UUID, str], UserApiKey] = field(default_factory=dict)
 
     def copy(self) -> _State:
@@ -55,6 +67,8 @@ class _State:
             sessions=dict(self.sessions),
             documents=dict(self.documents),
             analyses=dict(self.analyses),
+            comparisons=dict(self.comparisons),
+            syntheses=dict(self.syntheses),
             credentials=dict(self.credentials),
         )
 
@@ -116,6 +130,14 @@ class _Repo:
         if row is None or row.user_id != user_id:
             raise NotFoundError(f"analysis {analysis_id} not found")
         return row
+
+    def _owned_inputs(self, user_id: UUID, session_id: UUID, analysis_ids) -> None:
+        """Check that every input analysis is the user's (NotFoundError) and in the session
+        (ValueError).
+        """
+        for aid in analysis_ids:
+            if self._owned_analysis(user_id, aid).session_id != session_id:
+                raise ValueError(f"input analysis {aid} is not in the result's session")
 
     def _require_user(self, user_id: UUID) -> None:
         """Raise NotFoundError if the user does not exist."""
@@ -217,7 +239,9 @@ class InMemorySessionRepository(_Repo, SessionRepository):
         return new
 
     async def delete(self, *, user_id: UUID, session_id: UUID) -> list[str]:
-        """Delete a session with its documents and analyses; return the text paths to remove."""
+        """Delete a session with its documents, analyses, comparisons and syntheses; return the
+        text paths to remove.
+        """
         self._owned_session(user_id, session_id)
         docs = sorted(
             (d for d in self._s.documents.values() if d.session_id == session_id),
@@ -225,6 +249,11 @@ class InMemorySessionRepository(_Repo, SessionRepository):
         )
         for a in [a for a in self._s.analyses.values() if a.session_id == session_id]:
             _delete_analysis(self._s, a.analysis_id)
+        # mirrors the session_id CASCADE on comparisons and syntheses
+        for cid in [c.comparison_id for c in self._s.comparisons.values() if c.session_id == session_id]:
+            del self._s.comparisons[cid]
+        for yid in [y.synthesis_id for y in self._s.syntheses.values() if y.session_id == session_id]:
+            del self._s.syntheses[yid]
         for d in docs:
             del self._s.documents[d.id]
         del self._s.sessions[session_id]
@@ -266,7 +295,9 @@ class InMemoryDocumentRepository(_Repo, DocumentRepository):
         return counts
 
     async def delete(self, *, user_id: UUID, document_id: UUID) -> Document:
-        """Delete a document and its analyses; return the deleted row."""
+        """Delete a document, its analyses and the comparisons and syntheses built on them;
+        return the deleted row.
+        """
         row = self._owned_document(user_id, document_id)
         for a in [a for a in self._s.analyses.values() if a.document_id == document_id]:
             _delete_analysis(self._s, a.analysis_id)
@@ -289,6 +320,13 @@ class InMemoryAnalysisRepository(_Repo, AnalysisRepository):
         self._s.analyses[result.analysis_id] = result
         return result
 
+    async def replace(self, *, user_id: UUID, result: AnalysisResult) -> AnalysisResult:
+        """Overwrite a stored result in place; identity fields may not change."""
+        stored = self._owned_analysis(user_id, result.analysis_id)
+        check_same_identity(stored, result, ANALYSIS_IDENTITY)
+        self._s.analyses[result.analysis_id] = result
+        return result
+
     async def get(self, *, user_id: UUID, analysis_id: UUID) -> AnalysisResult:
         """Return one of the user's results."""
         return self._owned_analysis(user_id, analysis_id)
@@ -304,9 +342,103 @@ class InMemoryAnalysisRepository(_Repo, AnalysisRepository):
         return _newest_first(a for a in self._s.analyses.values() if a.session_id == session_id)
 
     async def delete(self, *, user_id: UUID, analysis_id: UUID) -> None:
-        """Delete one result; copies served from it lose their link to it."""
+        """Delete one result and the comparisons and syntheses built on it."""
         self._owned_analysis(user_id, analysis_id)
         _delete_analysis(self._s, analysis_id)
+
+
+class InMemoryComparisonRepository(_Repo, ComparisonRepository):
+    """In-memory ComparisonRepository."""
+
+    def _owned(self, user_id: UUID, comparison_id: UUID) -> ComparisonResult:
+        """Return the user's comparison; missing and not-owned both raise NotFoundError."""
+        row = self._s.comparisons.get(comparison_id)
+        if row is None or row.user_id != user_id:
+            raise NotFoundError(f"comparison {comparison_id} not found")
+        return row
+
+    async def add(self, *, user_id: UUID, result: ComparisonResult) -> ComparisonResult:
+        """Insert a result built by the service."""
+        if result.user_id != user_id:
+            raise ValueError("result.user_id does not match user_id")
+        self._owned_inputs(user_id, result.session_id, result.analysis_ids)
+        if result.comparison_id in self._s.comparisons:
+            raise ConflictError(f"comparison id {result.comparison_id} already exists")
+        self._s.comparisons[result.comparison_id] = result
+        return result
+
+    async def replace(self, *, user_id: UUID, result: ComparisonResult) -> ComparisonResult:
+        """Overwrite a stored result in place; identity fields may not change."""
+        stored = self._owned(user_id, result.comparison_id)
+        check_same_identity(stored, result, COMPARISON_IDENTITY)
+        self._s.comparisons[result.comparison_id] = result
+        return result
+
+    async def get(self, *, user_id: UUID, comparison_id: UUID) -> ComparisonResult:
+        """Return one of the user's comparisons."""
+        return self._owned(user_id, comparison_id)
+
+    async def list_for_session(self, *, user_id: UUID, session_id: UUID) -> list[ComparisonResult]:
+        """List a session's comparisons, newest first."""
+        self._owned_session(user_id, session_id)
+        rows = sorted(
+            (c for c in self._s.comparisons.values() if c.session_id == session_id),
+            key=lambda c: str(c.comparison_id),
+        )
+        rows.sort(key=lambda c: c.created_at, reverse=True)
+        return rows
+
+    async def delete(self, *, user_id: UUID, comparison_id: UUID) -> None:
+        """Delete one comparison; its input analyses are kept."""
+        self._owned(user_id, comparison_id)
+        del self._s.comparisons[comparison_id]
+
+
+class InMemorySynthesisRepository(_Repo, SynthesisRepository):
+    """In-memory SynthesisRepository."""
+
+    def _owned(self, user_id: UUID, synthesis_id: UUID) -> SynthesisResult:
+        """Return the user's synthesis; missing and not-owned both raise NotFoundError."""
+        row = self._s.syntheses.get(synthesis_id)
+        if row is None or row.user_id != user_id:
+            raise NotFoundError(f"synthesis {synthesis_id} not found")
+        return row
+
+    async def add(self, *, user_id: UUID, result: SynthesisResult) -> SynthesisResult:
+        """Insert a result built by the service, with its inputs in label order."""
+        if result.user_id != user_id:
+            raise ValueError("result.user_id does not match user_id")
+        self._owned_inputs(user_id, result.session_id, result.analysis_ids)
+        if result.synthesis_id in self._s.syntheses:
+            raise ConflictError(f"synthesis id {result.synthesis_id} already exists")
+        self._s.syntheses[result.synthesis_id] = result
+        return result
+
+    async def replace(self, *, user_id: UUID, result: SynthesisResult) -> SynthesisResult:
+        """Overwrite a stored result in place; identity fields and inputs may not change."""
+        stored = self._owned(user_id, result.synthesis_id)
+        check_same_identity(stored, result, SYNTHESIS_IDENTITY)
+        self._s.syntheses[result.synthesis_id] = result
+        return result
+
+    async def get(self, *, user_id: UUID, synthesis_id: UUID) -> SynthesisResult:
+        """Return one of the user's syntheses."""
+        return self._owned(user_id, synthesis_id)
+
+    async def list_for_session(self, *, user_id: UUID, session_id: UUID) -> list[SynthesisResult]:
+        """List a session's syntheses, newest first."""
+        self._owned_session(user_id, session_id)
+        rows = sorted(
+            (y for y in self._s.syntheses.values() if y.session_id == session_id),
+            key=lambda y: str(y.synthesis_id),
+        )
+        rows.sort(key=lambda y: y.created_at, reverse=True)
+        return rows
+
+    async def delete(self, *, user_id: UUID, synthesis_id: UUID) -> None:
+        """Delete one synthesis; its input analyses are kept."""
+        self._owned(user_id, synthesis_id)
+        del self._s.syntheses[synthesis_id]
 
 
 class InMemoryCredentialRepository(_Repo, CredentialRepository):
@@ -348,7 +480,15 @@ def _newest_first(rows) -> list[AnalysisResult]:
 
 
 def _delete_analysis(state: _State, analysis_id: UUID) -> None:
-    """Delete one result."""
+    """Delete one result with the syntheses and comparisons that use it.
+
+    Mirrors Postgres: syntheses by the repository rule (ADR-010 §4.8), comparisons by the
+    analysis_a_id / analysis_b_id CASCADE.
+    """
+    for yid in [y.synthesis_id for y in state.syntheses.values() if analysis_id in y.analysis_ids]:
+        del state.syntheses[yid]
+    for cid in [c.comparison_id for c in state.comparisons.values() if analysis_id in c.analysis_ids]:
+        del state.comparisons[cid]
     del state.analyses[analysis_id]
 
 
@@ -363,6 +503,8 @@ class InMemoryUnitOfWork(UnitOfWork):
         self.sessions = InMemorySessionRepository(self)
         self.documents = InMemoryDocumentRepository(self)
         self.analyses = InMemoryAnalysisRepository(self)
+        self.comparisons = InMemoryComparisonRepository(self)
+        self.syntheses = InMemorySynthesisRepository(self)
         self.credentials = InMemoryCredentialRepository(self)
 
     def _active_state(self) -> _State:

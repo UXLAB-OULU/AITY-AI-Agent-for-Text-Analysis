@@ -17,8 +17,6 @@ in-memory fakes behave like the database:
 
 A backend fixture provides a fresh, empty store, a UnitOfWork factory and
 the controllable clock the repositories use for the timestamps they set.
-Credentials have no PostgreSQL table until W4, so those tests run on the
-fakes only.
 """
 
 from __future__ import annotations
@@ -33,7 +31,13 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 
-from aity_web.models import AnalysisResult, Document, SustainabilityMetrics
+from aity_web.models import (
+    AnalysisResult,
+    ComparisonResult,
+    Document,
+    SustainabilityMetrics,
+    SynthesisResult,
+)
 from aity_web.repositories import UNSET, ConflictError, NotFoundError, UnitOfWork
 from aity_web.repositories.memory import InMemoryStore
 
@@ -70,7 +74,10 @@ async def _memory_backend() -> AsyncIterator[Backend]:
 
 DB_TESTS = os.environ.get("AITY_DB_TESTS") == "1"
 DEFAULT_TEST_DATABASE_URL = "postgresql://aity:aity-dev@127.0.0.1:5432/aity_test"
-_TABLES = "user_api_keys, analysis_results, documents, sessions, users"
+_TABLES = (
+    "user_api_keys, synthesis_inputs, syntheses, comparisons, analysis_results, documents, "
+    "sessions, users"
+)
 
 
 def postgres_test_url() -> str:
@@ -513,7 +520,8 @@ async def test_analysis_get_and_lists_newest_first(world):
     newer = await make_analysis(be, doc, created_at=T0 + timedelta(hours=1), status="partial",
                                 error="11 keywords (max 10)")
     failed = await make_analysis(be, doc, created_at=T0 + timedelta(hours=2), status="failed",
-                                 payload=None, token_usage=None, error="TimeoutError")
+                                 payload=None, token_usage=None, error="TimeoutError",
+                                 failure_kind="other")
     async with be.uow() as uow:
         assert await uow.analyses.get(user_id=alice, analysis_id=res.analysis_id) == res
         assert await uow.analyses.get(user_id=alice, analysis_id=failed.analysis_id) == failed
@@ -661,3 +669,359 @@ async def test_not_found_for_other_users_and_missing_rows(world, call, who):
         assert await uow.sessions.get(user_id=alice, session_id=sid)
         assert await uow.documents.get(user_id=alice, document_id=doc.id) == doc
         assert await uow.analyses.get(user_id=alice, analysis_id=res.analysis_id) == res
+
+
+# --- comparisons and syntheses (ADR-010) ---------------------------------------------------
+
+COMPARISON_PAYLOAD = {
+    "summary": "Both cover X.\n\nOnly A covers Y.", "shared_keywords": ["x"],
+    "keywords_only_a": ["y"], "keywords_only_b": [], "shared_topics": ["Topic X"],
+    "topics_only_a": [], "topics_only_b": [],
+}
+SYNTHESIS_PAYLOAD = {"synthesis": "Together they cover X.", "shared_keywords": ["x"],
+                     "shared_topics": []}
+FAILED = dict(status="failed", payload=None, token_usage=None,
+              error="output was not valid JSON", failure_kind="invalid_json")
+
+
+def build_comparison(a: AnalysisResult, b: AnalysisResult, *, created_at: datetime | None = None,
+                     **kw) -> ComparisonResult:
+    created = created_at or T0
+    data = dict(
+        comparison_id=uuid4(), session_id=a.session_id, user_id=a.user_id,
+        analysis_a_id=a.analysis_id, analysis_b_id=b.analysis_id,
+        provider="anthropic", model="claude-haiku-5-5", prompt_variant="default_comparison",
+        payload=COMPARISON_PAYLOAD, token_usage={"prompt_tokens": 900, "output_tokens": 300},
+        sustainability={"more_energy": "equal", "more_co2e": "equal",
+                        "energy_difference_kwh": 0, "co2e_difference_kg": 0,
+                        "no_estimate_inputs": ["A", "B"]},
+        status="ok", created_at=created, finished_at=created + timedelta(seconds=3),
+    )
+    data.update(kw)
+    return ComparisonResult(**data)
+
+
+def build_synthesis(inputs: list[AnalysisResult], *, created_at: datetime | None = None,
+                    **kw) -> SynthesisResult:
+    created = created_at or T0
+    data = dict(
+        synthesis_id=uuid4(), session_id=inputs[0].session_id, user_id=inputs[0].user_id,
+        analysis_ids=[a.analysis_id for a in inputs],
+        provider="ollama", model="qwen3.5:4b", prompt_variant="default_synthesis",
+        payload=SYNTHESIS_PAYLOAD, token_usage={"prompt_tokens": 1500, "output_tokens": 400},
+        sustainability={"energy_kwh": 0, "co2e_kg": 0,
+                        "no_estimate_inputs": [str(i + 1) for i in range(len(inputs))]},
+        status="ok", created_at=created, finished_at=created + timedelta(seconds=40),
+    )
+    data.update(kw)
+    return SynthesisResult(**data)
+
+
+async def make_comparison(be: Backend, a: AnalysisResult, b: AnalysisResult, **kw) -> ComparisonResult:
+    result = build_comparison(a, b, **kw)
+    async with be.uow() as uow:
+        await uow.comparisons.add(user_id=a.user_id, result=result)
+        await uow.commit()
+    return result
+
+
+async def make_synthesis(be: Backend, inputs: list[AnalysisResult], **kw) -> SynthesisResult:
+    result = build_synthesis(inputs, **kw)
+    async with be.uow() as uow:
+        await uow.syntheses.add(user_id=inputs[0].user_id, result=result)
+        await uow.commit()
+    return result
+
+
+@dataclass
+class Graph:
+    """Alice's session with doc1 (analyses a1, a2) and doc2 (b1, b2); Bob's own session."""
+
+    be: Backend
+    alice: UUID
+    bob: UUID
+    sid: UUID
+    doc1: Document
+    doc2: Document
+    a1: AnalysisResult
+    a2: AnalysisResult
+    b1: AnalysisResult
+    b2: AnalysisResult
+    bob_analysis: AnalysisResult
+
+
+@pytest_asyncio.fixture
+async def graph(backend) -> Graph:
+    alice = await make_user(backend, "alice")
+    bob = await make_user(backend, "bob")
+    sid = await make_session(backend, alice)
+    doc1 = await make_document(backend, alice, sid)
+    doc2 = await make_document(backend, alice, sid)
+    a1 = await make_analysis(backend, doc1)
+    a2 = await make_analysis(backend, doc1, provider="ollama", model="qwen3.5:4b")
+    b1 = await make_analysis(backend, doc2)
+    b2 = await make_analysis(backend, doc2, provider="openai", model="gpt-5.4-mini-2026-03-17")
+    bob_doc = await make_document(backend, bob, await make_session(backend, bob))
+    bob_analysis = await make_analysis(backend, bob_doc)
+    return Graph(backend, alice, bob, sid, doc1, doc2, a1, a2, b1, b2, bob_analysis)
+
+
+async def _ids(g: Graph) -> tuple[set[UUID], set[UUID], set[UUID]]:
+    """Alice's remaining analysis, comparison and synthesis ids."""
+    async with g.be.uow() as uow:
+        return (
+            {a.analysis_id for a in await uow.analyses.list_for_session(user_id=g.alice, session_id=g.sid)},
+            {c.comparison_id for c in await uow.comparisons.list_for_session(user_id=g.alice, session_id=g.sid)},
+            {y.synthesis_id for y in await uow.syntheses.list_for_session(user_id=g.alice, session_id=g.sid)},
+        )
+
+
+async def test_comparison_add_get_and_list_newest_first(graph):
+    g = graph
+    same_doc = await make_comparison(g.be, g.a1, g.a2)  # two models' readings of one document
+    failed = await make_comparison(g.be, g.b1, g.a1, created_at=T0 + timedelta(hours=1), **FAILED)
+    async with g.be.uow() as uow:
+        assert await uow.comparisons.get(user_id=g.alice, comparison_id=same_doc.comparison_id) == same_doc
+        assert await uow.comparisons.get(user_id=g.alice, comparison_id=failed.comparison_id) == failed
+        listed = await uow.comparisons.list_for_session(user_id=g.alice, session_id=g.sid)
+    assert [c.comparison_id for c in listed] == [failed.comparison_id, same_doc.comparison_id]
+    assert listed[0].analysis_a_id == g.b1.analysis_id  # label order kept
+
+
+async def test_synthesis_add_get_and_list_keep_input_order(graph):
+    g = graph
+    first = await make_synthesis(g.be, [g.b1, g.a2])
+    second = await make_synthesis(g.be, [g.a1, g.b2], created_at=T0 + timedelta(hours=1), **FAILED)
+    async with g.be.uow() as uow:
+        got = await uow.syntheses.get(user_id=g.alice, synthesis_id=first.synthesis_id)
+        listed = await uow.syntheses.list_for_session(user_id=g.alice, session_id=g.sid)
+    assert got == first and got.analysis_ids == (g.b1.analysis_id, g.a2.analysis_id)
+    assert listed == [second, first]
+
+
+async def test_lists_are_empty_for_a_new_session(graph):
+    g = graph
+    sid = await make_session(g.be, g.alice, "empty")
+    async with g.be.uow() as uow:
+        assert await uow.comparisons.list_for_session(user_id=g.alice, session_id=sid) == []
+        assert await uow.syntheses.list_for_session(user_id=g.alice, session_id=sid) == []
+
+
+@pytest.mark.parametrize("kind", ["comparisons", "syntheses"])
+async def test_add_checks_the_inputs(graph, kind):
+    g = graph
+    build = (lambda a, b, **kw: build_comparison(a, b, **kw)) if kind == "comparisons" else (
+        lambda a, b, **kw: build_synthesis([a, b], **kw))
+    other_sid = await make_session(g.be, g.alice, "other")
+    other = await make_analysis(g.be, await make_document(g.be, g.alice, other_sid))
+    async with g.be.uow() as uow:
+        repo = getattr(uow, kind)
+        with pytest.raises(ValueError):  # user_id mismatch
+            await repo.add(user_id=g.bob, result=build(g.a1, g.b1))
+        with pytest.raises(NotFoundError):  # an input of another user
+            await repo.add(user_id=g.alice, result=build(g.a1, g.bob_analysis, user_id=g.alice))
+        missing = build_analysis(g.doc1)  # never stored
+        with pytest.raises(NotFoundError):
+            await repo.add(user_id=g.alice, result=build(g.a1, missing))
+        with pytest.raises(ValueError):  # an input from another session
+            await repo.add(user_id=g.alice, result=build(g.a1, other))
+        ok = build(g.a1, g.b1)
+        await repo.add(user_id=g.alice, result=ok)
+        with pytest.raises(ConflictError):
+            await repo.add(user_id=g.alice, result=ok)
+
+
+# --- replace (user-triggered retry, ADR-006 §4.10) ---
+
+
+async def _replace_case(g: Graph, kind: str):
+    """Store a failed row of the kind; return it with the name of its id field."""
+    if kind == "analyses":
+        stored = await make_analysis(g.be, g.doc1, payload=None, token_usage=None,
+                                     status="failed", error="cut off", failure_kind="length")
+        return stored, "analysis_id"
+    if kind == "comparisons":
+        return await make_comparison(g.be, g.a1, g.b1, **FAILED), "comparison_id"
+    return await make_synthesis(g.be, [g.a1, g.b1, g.b2], **FAILED), "synthesis_id"
+
+
+def _ok_copy(stored, kind: str):
+    """The same request answered: an ok row with new times, built from the stored one."""
+    data = stored.model_dump()
+    data.update(status="ok", error=None, failure_kind=None,
+                token_usage={"prompt_tokens": 7, "output_tokens": 8},
+                created_at=T0 + timedelta(days=1), finished_at=T0 + timedelta(days=1, seconds=5))
+    if kind == "analyses":
+        data["payload"] = {"summary": "Retried.", "keywords": ["k"],
+                           "topics": [{"label": "L", "description": "D"}]}
+    elif kind == "comparisons":
+        data["payload"] = COMPARISON_PAYLOAD
+    else:
+        data["payload"] = SYNTHESIS_PAYLOAD
+    return type(stored).model_validate(data)
+
+
+@pytest.mark.parametrize("kind", ["analyses", "comparisons", "syntheses"])
+async def test_replace_overwrites_in_place_and_keeps_the_id(graph, kind):
+    g = graph
+    stored, id_field = await _replace_case(g, kind)
+    new = _ok_copy(stored, kind)
+    async with g.be.uow() as uow:
+        assert await getattr(uow, kind).replace(user_id=g.alice, result=new) == new
+        await uow.commit()
+    async with g.be.uow() as uow:
+        got = await getattr(uow, kind).get(user_id=g.alice, **{id_field: getattr(stored, id_field)})
+    assert got == new and got.status == "ok" and got.failure_kind is None
+    assert got.created_at == T0 + timedelta(days=1)
+    # a failed retry overwrites too
+    again = type(stored).model_validate({**new.model_dump(), "status": "failed", "payload": None,
+                                         "error": "output was not valid JSON",
+                                         "failure_kind": "schema_mismatch"})
+    async with g.be.uow() as uow:
+        await getattr(uow, kind).replace(user_id=g.alice, result=again)
+        assert await getattr(uow, kind).get(
+            user_id=g.alice, **{id_field: getattr(stored, id_field)}) == again
+
+
+@pytest.mark.parametrize("kind", ["analyses", "comparisons", "syntheses"])
+async def test_replace_refuses_missing_foreign_and_changed_rows(graph, kind):
+    g = graph
+    stored, id_field = await _replace_case(g, kind)
+    new = _ok_copy(stored, kind)
+    changed = {
+        "analyses": {"model": "gemini-3.6-flash"},
+        "comparisons": {"analysis_b_id": g.a2.analysis_id},
+        "syntheses": {"analysis_ids": [g.b1.analysis_id, g.a1.analysis_id, g.b2.analysis_id]},
+    }[kind]
+    async with g.be.uow() as uow:
+        repo = getattr(uow, kind)
+        with pytest.raises(NotFoundError):  # gone
+            await repo.replace(user_id=g.alice, result=type(stored).model_validate(
+                {**new.model_dump(), id_field: uuid4()}))
+        with pytest.raises(NotFoundError):  # another user's
+            await repo.replace(user_id=g.bob, result=type(stored).model_validate(
+                {**new.model_dump(), "user_id": g.bob}))
+        with pytest.raises(ValueError, match="may not change"):
+            await repo.replace(user_id=g.alice, result=type(stored).model_validate(
+                {**new.model_dump(), **changed}))
+    async with g.be.uow() as uow:
+        assert await getattr(uow, kind).get(
+            user_id=g.alice, **{id_field: getattr(stored, id_field)}) == stored
+
+
+# --- deletion: results go with their inputs (ADR-010 §4.8) ---
+
+
+async def test_deleting_an_analysis_deletes_what_was_built_on_it(graph):
+    g = graph
+    c_a1 = await make_comparison(g.be, g.a1, g.b1)
+    c_b_side = await make_comparison(g.be, g.b2, g.a1)
+    c_kept = await make_comparison(g.be, g.a2, g.b2)
+    y_a1 = await make_synthesis(g.be, [g.b2, g.a1])
+    y_kept = await make_synthesis(g.be, [g.a2, g.b1])
+    async with g.be.uow() as uow:
+        await uow.analyses.delete(user_id=g.alice, analysis_id=g.a1.analysis_id)
+        await uow.commit()
+    analyses, comparisons, syntheses = await _ids(g)
+    assert g.a1.analysis_id not in analyses and len(analyses) == 3
+    assert comparisons == {c_kept.comparison_id}
+    assert syntheses == {y_kept.synthesis_id} and y_a1.synthesis_id not in syntheses
+    assert c_a1.comparison_id not in comparisons and c_b_side.comparison_id not in comparisons
+    async with g.be.uow() as uow:  # the kept synthesis still has all its inputs
+        got = await uow.syntheses.get(user_id=g.alice, synthesis_id=y_kept.synthesis_id)
+    assert got.analysis_ids == (g.a2.analysis_id, g.b1.analysis_id)
+
+
+async def test_deleting_a_document_deletes_what_was_built_on_its_analyses(graph):
+    g = graph
+    await make_comparison(g.be, g.a1, g.b1)
+    await make_comparison(g.be, g.a1, g.a2)
+    await make_synthesis(g.be, [g.a2, g.b1])
+    other_sid = await make_session(g.be, g.alice, "other")
+    other_doc = await make_document(g.be, g.alice, other_sid)
+    o1, o2 = await make_analysis(g.be, other_doc), await make_analysis(g.be, other_doc)
+    kept_c = await make_comparison(g.be, o1, o2)
+    async with g.be.uow() as uow:
+        await uow.documents.delete(user_id=g.alice, document_id=g.doc1.id)
+        await uow.commit()
+    analyses, comparisons, syntheses = await _ids(g)
+    assert analyses == {g.b1.analysis_id, g.b2.analysis_id}
+    assert comparisons == set() and syntheses == set()
+    async with g.be.uow() as uow:
+        assert await uow.comparisons.get(user_id=g.alice, comparison_id=kept_c.comparison_id) == kept_c
+
+
+async def test_deleting_a_document_without_results_on_it_keeps_the_others(graph):
+    g = graph
+    c = await make_comparison(g.be, g.b1, g.b2)
+    y = await make_synthesis(g.be, [g.b1, g.a1])
+    lone = await make_document(g.be, g.alice, g.sid)
+    async with g.be.uow() as uow:
+        await uow.documents.delete(user_id=g.alice, document_id=lone.id)
+        await uow.commit()
+    _, comparisons, syntheses = await _ids(g)
+    assert comparisons == {c.comparison_id} and syntheses == {y.synthesis_id}
+
+
+async def test_deleting_a_session_deletes_its_comparisons_and_syntheses(graph):
+    g = graph
+    c = await make_comparison(g.be, g.a1, g.b1)
+    y = await make_synthesis(g.be, [g.a1, g.b1])
+    async with g.be.uow() as uow:
+        await uow.sessions.delete(user_id=g.alice, session_id=g.sid)
+        await uow.commit()
+    async with g.be.uow() as uow:
+        with pytest.raises(NotFoundError):
+            await uow.comparisons.get(user_id=g.alice, comparison_id=c.comparison_id)
+        with pytest.raises(NotFoundError):
+            await uow.syntheses.get(user_id=g.alice, synthesis_id=y.synthesis_id)
+
+
+async def test_deleting_a_comparison_or_synthesis_keeps_its_inputs(graph):
+    g = graph
+    c = await make_comparison(g.be, g.a1, g.b1)
+    y = await make_synthesis(g.be, [g.a1, g.b1])
+    y_other = await make_synthesis(g.be, [g.a2, g.b1])
+    async with g.be.uow() as uow:
+        await uow.comparisons.delete(user_id=g.alice, comparison_id=c.comparison_id)
+        await uow.syntheses.delete(user_id=g.alice, synthesis_id=y.synthesis_id)
+        await uow.commit()
+    analyses, comparisons, syntheses = await _ids(g)
+    assert len(analyses) == 4 and comparisons == set() and syntheses == {y_other.synthesis_id}
+
+
+async def test_result_writes_roll_back_without_commit(graph):
+    g = graph
+    async with g.be.uow() as uow:
+        await uow.comparisons.add(user_id=g.alice, result=build_comparison(g.a1, g.b1))
+        await uow.syntheses.add(user_id=g.alice, result=build_synthesis([g.a1, g.b1]))
+    _, comparisons, syntheses = await _ids(g)
+    assert comparisons == set() and syntheses == set()
+
+
+RESULT_OWNERSHIP_CALLS = {
+    "comparisons.get": lambda u, uid, w: u.comparisons.get(user_id=uid, comparison_id=w["cid"]),
+    "comparisons.list_for_session": lambda u, uid, w: u.comparisons.list_for_session(user_id=uid, session_id=w["sid"]),
+    "comparisons.delete": lambda u, uid, w: u.comparisons.delete(user_id=uid, comparison_id=w["cid"]),
+    "syntheses.get": lambda u, uid, w: u.syntheses.get(user_id=uid, synthesis_id=w["yid"]),
+    "syntheses.list_for_session": lambda u, uid, w: u.syntheses.list_for_session(user_id=uid, session_id=w["sid"]),
+    "syntheses.delete": lambda u, uid, w: u.syntheses.delete(user_id=uid, synthesis_id=w["yid"]),
+}
+
+
+@pytest.mark.parametrize("call", sorted(RESULT_OWNERSHIP_CALLS))
+@pytest.mark.parametrize("who", ["other_user", "missing_ids"])
+async def test_results_not_found_for_other_users_and_missing_rows(graph, call, who):
+    g = graph
+    c = await make_comparison(g.be, g.a1, g.b1)
+    y = await make_synthesis(g.be, [g.a1, g.b1])
+    if who == "other_user":
+        uid, ids = g.bob, {"sid": g.sid, "cid": c.comparison_id, "yid": y.synthesis_id}
+    else:
+        uid, ids = g.alice, {"sid": uuid4(), "cid": uuid4(), "yid": uuid4()}
+    async with g.be.uow() as uow:
+        with pytest.raises(NotFoundError):
+            await RESULT_OWNERSHIP_CALLS[call](uow, uid, ids)
+    async with g.be.uow() as uow:
+        assert await uow.comparisons.get(user_id=g.alice, comparison_id=c.comparison_id) == c
+        assert await uow.syntheses.get(user_id=g.alice, synthesis_id=y.synthesis_id) == y
