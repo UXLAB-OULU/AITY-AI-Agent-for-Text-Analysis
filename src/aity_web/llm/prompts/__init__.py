@@ -17,6 +17,7 @@ from aity_web.llm.prompts.base import (
 )
 from aity_web.llm.prompts.default_analysis import DEFAULT_ANALYSIS
 from aity_web.llm.prompts.placeholders import EXTRACTION_V1, QA_V1
+from aity_web.llm.prompts.retry import RETRY_SUFFIX, with_retry_suffix
 
 PROMPT_VARIANTS: Mapping[str, PromptVariant] = MappingProxyType(
     {v.name: v for v in (DEFAULT_ANALYSIS, EXTRACTION_V1, QA_V1)}
@@ -49,6 +50,7 @@ __all__ = [
     "ALLOWED_PARAMS",
     "DEFAULT_PARAMS",
     "PROMPT_VARIANTS",
+    "RETRY_SUFFIX",
     "PromptTemplate",
     "PromptVariant",
     "PromptVariantNotAvailableError",
@@ -57,4 +59,5 @@ __all__ = [
     "available_variants",
     "get_prompt_variant",
     "render_prompt",
+    "with_retry_suffix",
 ]

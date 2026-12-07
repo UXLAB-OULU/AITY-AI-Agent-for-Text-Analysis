@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 from aity_web.models import Document
 from aity_web.models.document import FILENAME_MAX
 from aity_web.services._common import Clock, UowFactory, utc_now
+from aity_web.services.jobs import JobStore, ensure_unused
 from aity_web.services.text_extraction import UnsupportedFileTypeError, extract
 from aity_web.services.upload_storage import UploadStorage, text_path_for, upload_timestamp
 
@@ -40,10 +41,12 @@ class DocumentService:
         *,
         clock: Clock = utc_now,
         new_id: Callable[[], UUID] = uuid4,
+        jobs: JobStore | None = None,
     ) -> None:
-        """Create the service with its unit-of-work factory, storage, clock and id source."""
+        """Create the service; with a job store, deletes are refused while jobs use the document."""
         self._uow_factory = uow_factory
         self._storage = storage
+        self._jobs = jobs
         self._clock = clock
         self._new_id = new_id
 
@@ -95,7 +98,9 @@ class DocumentService:
             return await uow.documents.get(user_id=user_id, document_id=document_id)
 
     async def delete(self, *, user_id: UUID, document_id: UUID) -> None:
-        """Delete the document, its analyses and its text file."""
+        """Delete the document, the results built on it and its text file; 409 while jobs use it."""
+        if self._jobs is not None:  # also jobs over the document's analyses (document_ids)
+            await ensure_unused(self._jobs, user_id=user_id, document_ids=(document_id,))
         async with self._uow_factory() as uow:
             document = await uow.documents.delete(user_id=user_id, document_id=document_id)
             await uow.commit()

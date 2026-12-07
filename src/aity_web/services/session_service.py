@@ -10,6 +10,7 @@ from uuid import UUID
 from aity_web.models import Session
 from aity_web.repositories.base import DEFAULT_PAGE_SIZE, UNSET, Unset
 from aity_web.services._common import UowFactory
+from aity_web.services.jobs import JobStore, ensure_unused
 from aity_web.services.upload_storage import UploadStorage
 
 log = logging.getLogger(__name__)
@@ -18,10 +19,13 @@ log = logging.getLogger(__name__)
 class SessionService:
     """Session operations on behalf of one user at a time."""
 
-    def __init__(self, uow_factory: UowFactory, storage: UploadStorage) -> None:
-        """Create the service with a unit-of-work factory and the upload storage."""
+    def __init__(
+        self, uow_factory: UowFactory, storage: UploadStorage, *, jobs: JobStore | None = None
+    ) -> None:
+        """Create the service; with a job store, deletes are refused while jobs use the session."""
         self._uow_factory = uow_factory
         self._storage = storage
+        self._jobs = jobs
 
     async def create(
         self, *, user_id: UUID, name: str, description: str | None = None
@@ -70,7 +74,9 @@ class SessionService:
         return session
 
     async def delete(self, *, user_id: UUID, session_id: UUID) -> None:
-        """Delete the session, its documents, their text files and its analyses."""
+        """Delete the session, its documents, their text files and its results; 409 while jobs use it."""
+        if self._jobs is not None:
+            await ensure_unused(self._jobs, user_id=user_id, session_ids=(session_id,))
         async with self._uow_factory() as uow:
             text_paths = await uow.sessions.delete(user_id=user_id, session_id=session_id)
             await uow.commit()

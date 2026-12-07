@@ -12,6 +12,7 @@ from aity_web.models.user_api_key import CLOUD_PROVIDER_NAMES, CloudProviderName
 from aity_web.repositories.base import NotFoundError
 from aity_web.services._common import UowFactory
 from aity_web.services.crypto import Cipher, CipherError
+from aity_web.services.jobs import JobStore, ensure_key_unused
 
 if TYPE_CHECKING:
     from aity_web.llm.registry import LLMProviderRegistry
@@ -75,11 +76,13 @@ class ApiKeyService:
         cipher: Cipher,
         *,
         registry: LLMProviderRegistry | None = None,
+        jobs: JobStore | None = None,
     ) -> None:
-        """Create the service; the provider registry is needed only by check_key()."""
+        """Create the service; the registry is needed by check_key(), the job store blocks deletes."""
         self._uow_factory = uow_factory
         self._cipher = cipher
         self._registry = registry
+        self._jobs = jobs
 
     def __repr__(self) -> str:
         return f"ApiKeyService(cipher={type(self._cipher).__name__})"
@@ -135,8 +138,10 @@ class ApiKeyService:
         return [ApiKeyInfo.from_row(r) for r in rows]
 
     async def delete_key(self, *, user_id: UUID, provider: str) -> None:
-        """Delete the user's key for a provider."""
+        """Delete the user's key for a provider; ApiKeyInUseError while a job of that provider waits or runs."""
         provider = _check_provider(provider)
+        if self._jobs is not None:
+            await ensure_key_unused(self._jobs, user_id=user_id, provider=provider)
         async with self._uow_factory() as uow:
             await uow.credentials.delete(user_id=user_id, provider=provider)
             await uow.commit()
