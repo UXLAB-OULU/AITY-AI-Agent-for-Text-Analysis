@@ -21,7 +21,11 @@ Request and response bodies for the web API are separate from the stored domain 
 | Upload document | multipart file | the document |
 | List or read documents | none | the documents |
 | Delete document | none | no content |
-| Start analysis | provider and model | accepted (runs as a job) |
+| Start analysis | document id, provider and model | the job (202) |
+| Retry analysis | none | the job (202) |
+| Read job | none | the job: kind, session, provider, model, inputs, retried row, status, queue position, result id and status, error, times |
+| List a session's jobs | none | the jobs still in memory |
+| Cancel job | none | no content |
 | List or read analyses | none | the analyses, failed ones included |
 | Delete analysis | none | no content |
 

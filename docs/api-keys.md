@@ -32,7 +32,7 @@ All under `/api/v1/apikeys`, and only for the logged-in user's own keys.
 | `POST /apikeys` | stores or replaces the key for `provider`; answers with the mask, never the key |
 | `GET /apikeys` | the stored keys as masks, ordered by provider |
 | `GET /apikeys/{provider}` | one mask, or 404 |
-| `DELETE /apikeys/{provider}` | 204, or 404 |
+| `DELETE /apikeys/{provider}` | 204, or 404; 409 `api_key_in_use` while a job of that provider is queued or running |
 | `POST /apikeys/{provider}/check` | asks the provider whether the key works |
 
 - Saving makes no provider call. A key is checked only when the user asks.

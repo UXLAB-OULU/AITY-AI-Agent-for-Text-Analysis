@@ -73,6 +73,8 @@ Design notes live in [`docs/`](docs/), one note per aspect. Code docstrings only
 **Analysis**
 - [Analysis flow](docs/analysis-flow.md)
 - [Analysis results](docs/analysis-results.md)
+- [Background jobs](docs/jobs.md)
+- [Retrying a failed result](docs/retry.md)
 - [Cache key](docs/cache-key.md)
 - [Prompt variants](docs/prompt-variants.md)
 - [Sustainability estimation](docs/sustainability-estimation.md)

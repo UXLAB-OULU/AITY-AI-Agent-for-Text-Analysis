@@ -10,9 +10,10 @@ The FastAPI app lives in `src/aity_web/api/`. Routes are thin: they check the re
 - the database engine (nothing connects yet; the first request does),
 - the model catalogue and the provider registry (used to list providers, check API keys and run analyses),
 - the upload folder, created if missing,
+- the job runner (see [jobs](jobs.md)) and EcoLogits,
 - the shared services (accounts, API keys, sessions, documents, analyses).
 
-Startup stops the process if a secret is missing or malformed, the model catalogue is invalid, the upload folder is not set or cannot be created, or the database URL is unusable. There is no fallback. On shutdown the database connections are released.
+Startup stops the process if a secret is missing or malformed, the model catalogue is invalid, the upload folder is not set or cannot be created, or the database URL is unusable. There is no fallback. On shutdown the job runner stops first (queued jobs dropped, running ones given up to 45 seconds), then the database connections are released. Run one uvicorn worker: jobs live in the process.
 
 Tests pass a ready-made runtime built on the in-memory fakes instead, so they need no files and no database.
 
@@ -38,9 +39,11 @@ Every route is under `/api/v1`:
 - `GET /api/v1/providers`, the providers and models a user may pick (see [model catalogue](model-catalog.md));
 - `/api/v1/sessions` and `/api/v1/sessions/{id}`, create, list, read, update and delete sessions (see [sessions](sessions.md));
 - `POST` and `GET /api/v1/sessions/{id}/documents`, `GET` and `DELETE /api/v1/documents/{id}`, upload, list, read and delete documents (see [document upload](document-upload.md));
-- `GET /api/v1/sessions/{id}/analyses`, `GET /api/v1/documents/{id}/analyses`, `GET` and `DELETE /api/v1/analyses/{id}`, read, list and delete stored analyses (see [analysis results](analysis-results.md)).
+- `POST /api/v1/sessions/{id}/analyses`, start an analysis as a job; `POST /api/v1/analyses/{id}/retry`, retry a failed one (see [jobs](jobs.md), [retry](retry.md));
+- `GET /api/v1/sessions/{id}/analyses`, `GET /api/v1/documents/{id}/analyses`, `GET` and `DELETE /api/v1/analyses/{id}`, read, list and delete stored analyses (see [analysis results](analysis-results.md));
+- `GET` and `DELETE /api/v1/jobs/{id}`, `GET /api/v1/sessions/{id}/jobs`, poll, cancel and list jobs (see [jobs](jobs.md)).
 
-Collections hang under the session they belong to; a single row is addressed by its own id. Starting analyses, comparisons and syntheses as jobs follows in W5 group D and E.
+Collections hang under the session they belong to; a single row is addressed by its own id. Comparison and synthesis routes follow in W5 group E.
 
 Everything except health and signup/login needs the login cookie.
 

@@ -26,7 +26,7 @@ Every `failed` row records why it failed, and no other row has one:
 | `length` | the output hit the token limit | yes |
 | `other` | anything else: provider error, content filter, unclassified | no, start a new request |
 
-A retry overwrites the failed row in place; earlier attempts are not kept. Comparisons and syntheses use the same status and failure-kind rules. Rows stored before failure kinds existed were marked `other`.
+A [retry](retry.md) overwrites the failed row in place; earlier attempts are not kept. Comparisons and syntheses use the same status and failure-kind rules. Rows stored before failure kinds existed were marked `other`.
 
 ## Payload clean-up
 

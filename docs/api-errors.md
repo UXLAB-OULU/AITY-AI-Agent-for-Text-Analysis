@@ -30,6 +30,18 @@ Every route answers errors with the same body:
 | Provider rate limit or no quota left | 429 | `provider_rate_limit` |
 | Provider down, overloaded or timed out | 503 | `provider_unavailable` |
 | Provider refused our request | 502 | `provider_bad_request` |
+| Provider or model not in the catalogue | 422 | `unknown_model` |
+| AITY Built-in model other than the active one | 422 | `model_not_active` |
+| Cloud provider chosen with no key saved | 422 | `missing_api_key` |
+| Identical job already queued or running | 409 | `duplicate_job` |
+| Retry of a row a retry cannot fix | 409 | `not_retryable` |
+| Two AITY Built-in jobs already queued or running | 429 | `too_many_jobs` |
+| Service stopping | 503 | `shutting_down` |
+| Job unknown, expired, cancelled or another user's | 404 | `job_not_found` |
+| Job lost in a restart | 410 | `job_lost` |
+| Cancel of a running or ended job | 409 | `job_running`, `job_finished` |
+| Delete of data a queued or running job uses | 409 | `has_queued_jobs` (with `job_ids`), `has_running_job` |
+| Delete of an API key a queued or running job needs | 409 | `api_key_in_use` |
 | Unknown route, wrong method | 404, 405 | `not_found`, `method_not_allowed` |
 | Anything unexpected | 500 | `internal_error` |
 
@@ -39,6 +51,8 @@ Every route answers errors with the same body:
 - An upload rejection carries the extraction step's own message, which says what to fix and never quotes the file.
 - A provider's `bad_request` is 502 because the fault is in the request AITY built, not in the user's input.
 - For unexpected errors only the exception type is logged by the handler.
+- `has_queued_jobs` is the only error with an extra field: `error.job_ids` lists the blocking jobs, so the UI can offer to cancel them.
+- A job that ends without a result shows its own `error.code` in the job body, not as an HTTP error (see [jobs](jobs.md)).
 
 - Both login failures give the same answer, so usernames cannot be probed through login. Signup does say a name is taken.
 
