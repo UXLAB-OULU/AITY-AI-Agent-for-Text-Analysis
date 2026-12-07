@@ -71,10 +71,13 @@ async def get_document(
     return DocumentOut.from_domain(await documents.get(user_id=user.id, document_id=document_id))
 
 
-@router.delete("/documents/{document_id}", status_code=204, response_class=Response)
+@router.delete(
+    "/documents/{document_id}", status_code=204, response_class=Response,
+    responses={409: {"model": ErrorOut}},
+)
 async def delete_document(
     document_id: UUID, user: CurrentUser, documents: DocumentServiceDep
 ) -> Response:
-    """Delete a document, its analyses and its text file."""
+    """Delete a document, its results and its text file; 409 while a job uses it."""
     await documents.delete(user_id=user.id, document_id=document_id)
     return Response(status_code=204)

@@ -1,4 +1,4 @@
-"""Objects built once at startup: secrets, cipher, database engine, storage and services."""
+"""Objects built once at startup: secrets, cipher, database engine, storage, job runner and services."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from aity_web.services.apikey_service import ApiKeyService
 from aity_web.services.auth_service import AuthService
 from aity_web.services.crypto import FernetCipher, load_secrets
 from aity_web.services.document_service import DocumentService
+from aity_web.services.jobs import JobRunner
 from aity_web.services.session_service import SessionService
 from aity_web.services.upload_storage import UploadStorage
 
@@ -33,6 +34,7 @@ class Runtime:
     session_service: SessionService
     document_service: DocumentService
     analysis_service: AnalysisService
+    job_runner: JobRunner
     engine: AsyncEngine | None = None
 
 
@@ -45,7 +47,9 @@ def build_runtime(settings: Settings) -> Runtime:
     storage.root.mkdir(parents=True, exist_ok=True)  # an unusable folder stops startup
     engine = make_engine(settings.database_url)  # validates the URL; nothing connects yet
     uow_factory = make_uow_factory(make_session_factory(engine))
-    apikey_service = ApiKeyService(uow_factory, cipher, registry=registry)
+    runner = JobRunner()  # in-memory job store (ADR-006 §4.5)
+    jobs = runner.store
+    apikey_service = ApiKeyService(uow_factory, cipher, registry=registry, jobs=jobs)
     return Runtime(
         jwt_secret=secrets.jwt_secret,
         uow_factory=uow_factory,
@@ -53,9 +57,12 @@ def build_runtime(settings: Settings) -> Runtime:
         storage=storage,
         auth_service=AuthService(uow_factory),
         apikey_service=apikey_service,
-        session_service=SessionService(uow_factory, storage),
-        document_service=DocumentService(uow_factory, storage),
-        analysis_service=AnalysisService(uow_factory, storage, apikey_service, registry=registry),
+        session_service=SessionService(uow_factory, storage, jobs=jobs),
+        document_service=DocumentService(uow_factory, storage, jobs=jobs),
+        analysis_service=AnalysisService(
+            uow_factory, storage, apikey_service, registry=registry, runner=runner
+        ),
+        job_runner=runner,
         engine=engine,
     )
 

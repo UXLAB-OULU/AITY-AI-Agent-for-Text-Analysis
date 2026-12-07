@@ -17,6 +17,7 @@ from aity_web.services.analysis_service import AnalysisService
 from aity_web.services.apikey_service import ApiKeyService
 from aity_web.services.auth_service import AuthService
 from aity_web.services.document_service import DocumentService
+from aity_web.services.jobs import JobRunner
 from aity_web.services.session_service import SessionService
 
 
@@ -51,6 +52,11 @@ def get_document_service(request: Request) -> DocumentService:
 def get_analysis_service(request: Request) -> AnalysisService:
     """Return the shared AnalysisService."""
     return get_runtime(request).analysis_service
+
+
+def get_job_runner(request: Request) -> JobRunner:
+    """Return the shared JobRunner."""
+    return get_runtime(request).job_runner
 
 
 def get_auth_service(request: Request) -> AuthService:
@@ -99,6 +105,7 @@ ApiKeyServiceDep = Annotated[ApiKeyService, Depends(get_apikey_service)]
 SessionServiceDep = Annotated[SessionService, Depends(get_session_service)]
 DocumentServiceDep = Annotated[DocumentService, Depends(get_document_service)]
 AnalysisServiceDep = Annotated[AnalysisService, Depends(get_analysis_service)]
+JobRunnerDep = Annotated[JobRunner, Depends(get_job_runner)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 __all__ = [
@@ -107,6 +114,7 @@ __all__ = [
     "AuthServiceDep",
     "CurrentUser",
     "DocumentServiceDep",
+    "JobRunnerDep",
     "RegistryDep",
     "RuntimeDep",
     "SessionServiceDep",
@@ -116,6 +124,7 @@ __all__ = [
     "get_auth_service",
     "get_current_user",
     "get_document_service",
+    "get_job_runner",
     "get_registry",
     "get_runtime",
     "get_session_service",

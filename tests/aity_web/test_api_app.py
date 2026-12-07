@@ -70,6 +70,42 @@ async def test_startup_loads_runtime_and_shutdown_releases_it(secret_files, tmp_
     assert app.state.runtime is None
 
 
+async def test_lifespan_starts_the_job_runner_and_stops_it_before_the_engine(
+    secret_files, tmp_path, monkeypatch
+):
+    import aity_web.api.app as app_module
+    from aity_web.services.jobs import JobRunner
+
+    events: list[str] = []
+    monkeypatch.setattr(app_module, "init_ecologits", lambda: events.append("ecologits"))
+    original_close = app_module.close_runtime
+
+    async def close(runtime):
+        events.append("close_runtime")
+        await original_close(runtime)
+
+    async def start(self):
+        events.append("runner.start")
+
+    async def shutdown(self, wait_s=45.0):
+        events.append(f"runner.shutdown({wait_s:g})")
+
+    monkeypatch.setattr(app_module, "close_runtime", close)
+    monkeypatch.setattr(JobRunner, "start", start)
+    monkeypatch.setattr(JobRunner, "shutdown", shutdown)
+    master, jwt = secret_files
+    app = create_app(Settings(
+        master_key_file=master, jwt_secret_file=jwt, database_url=DB_URL,
+        uploads_dir=tmp_path / "uploads",
+    ))
+    async with app.router.lifespan_context(app):
+        runtime = app.state.runtime
+        assert isinstance(runtime.job_runner, JobRunner)
+        assert runtime.analysis_service._runner is runtime.job_runner
+        assert events == ["ecologits", "runner.start"]
+    assert events == ["ecologits", "runner.start", "runner.shutdown(45)", "close_runtime"]
+
+
 async def test_startup_fails_without_master_key(secret_files, tmp_path):
     _, jwt = secret_files
     app = create_app(Settings(
@@ -283,3 +319,48 @@ async def test_unknown_route_and_wrong_method_use_the_shape():
         response = await client.delete("/api/v1/health")
     _assert_error(response, 405, "method_not_allowed")
     assert "GET" in response.headers["Allow"]
+
+
+# --- job errors (ADR-006 §7.3) ---
+
+
+async def test_every_job_error_has_its_status_and_code():
+    from uuid import uuid4
+
+    from aity_web.api.errors import JOB_ERROR_ANSWERS
+    from aity_web.llm.catalog import ModelNotActiveError, UnknownModelError, UnknownProviderError
+    from aity_web.services.analysis_service import MissingApiKeyError
+    from aity_web.services.jobs import DuplicateJobError, HasQueuedJobsError
+
+    app = create_app(Settings(), runtime=make_runtime())
+    blocking = [uuid4(), uuid4()]
+    cases: dict[str, tuple[Exception, int, str]] = {}
+    for cls, (status, code) in JOB_ERROR_ANSWERS.items():
+        exc = HasQueuedJobsError(blocking) if cls is HasQueuedJobsError else (
+            DuplicateJobError(uuid4()) if cls is DuplicateJobError else cls()
+        )
+        cases[code] = (exc, status, code)
+    cases["unknown_provider"] = (UnknownProviderError("provider 'x' is not registered"), 422, "unknown_model")
+    cases["unknown_model"] = (UnknownModelError("internal detail"), 422, "unknown_model")
+    cases["model_not_active"] = (ModelNotActiveError("ollama: model 'g' is not active (the operator runs 'q')"),
+                                 422, "model_not_active")
+    cases["missing_api_key"] = (MissingApiKeyError("no gemini key"), 422, "missing_api_key")
+
+    def raiser(exc):
+        async def route():
+            raise exc
+        return route
+
+    for name, (exc, _, _) in cases.items():
+        app.add_api_route(f"/boom/{name}", raiser(exc), methods=["GET"])
+
+    async with client_for(app) as client:
+        for name, (exc, status, code) in cases.items():
+            response = await client.get(f"/boom/{name}")
+            assert response.status_code == status, (name, response.text)
+            error = response.json()["error"]
+            assert error["code"] == code and error["message"], name
+            if code == "has_queued_jobs":
+                assert error["job_ids"] == [str(j) for j in blocking]
+            else:
+                assert "job_ids" not in error, name

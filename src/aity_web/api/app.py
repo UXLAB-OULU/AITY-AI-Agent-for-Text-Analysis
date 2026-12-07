@@ -13,6 +13,7 @@ from aity_web.api.middleware import STATE_CHANGING_METHODS, OriginCheckMiddlewar
 from aity_web.api.routes import api_router
 from aity_web.api.runtime import Runtime, build_runtime, close_runtime
 from aity_web.api.settings import Settings
+from aity_web.services.sustainability import init_ecologits
 
 DOCS_URL = "/api/docs"
 OPENAPI_URL = "/api/openapi.json"
@@ -23,15 +24,18 @@ def create_app(settings: Settings | None = None, *, runtime: Runtime | None = No
     settings = settings if settings is not None else Settings.from_env()
 
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-        """Load the runtime before the first request (fail fast) and release it on shutdown."""
+        """Build the runtime (fail fast), start the job runner; on shutdown stop it, then the engine."""
         if runtime is not None:  # injected (tests): the caller owns it
             yield
             return
         built = build_runtime(settings)
         app.state.runtime = built
+        init_ecologits()
+        await built.job_runner.start()
         try:
             yield
         finally:
+            await built.job_runner.shutdown()  # before the engine goes: running jobs can still write
             app.state.runtime = None
             await close_runtime(built)
 

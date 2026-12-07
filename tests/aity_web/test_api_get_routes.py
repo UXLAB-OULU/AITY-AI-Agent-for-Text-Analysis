@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 import pytest
@@ -11,6 +12,7 @@ from aity_web.api import create_app
 from aity_web.api.cookies import SESSION_COOKIE
 from aity_web.api.settings import Settings
 from aity_web.repositories.memory import InMemoryStore
+from aity_web.services.jobs import Job, new_job_id
 
 from _api_fixtures import FakeKeyRegistry, client_for, make_runtime, register
 from _service_fixtures import StepClock
@@ -33,6 +35,8 @@ READ_ONLY_GET_PATHS = {
     "/api/v1/documents/{document_id}",
     "/api/v1/documents/{document_id}/analyses",
     "/api/v1/analyses/{analysis_id}",
+    "/api/v1/jobs/{job_id}",
+    "/api/v1/sessions/{session_id}/jobs",
 }
 
 #: Values tried for each path parameter: existing rows, missing rows and invalid input.
@@ -100,12 +104,21 @@ async def test_no_get_route_changes_state():
         analysis = build_analysis(document)
         await uow.analyses.add(user_id=user_id, result=analysis)
         await uow.commit()
+    jobs = runtime.job_runner.store  # a finished job as a run leaves it (now: the 1-hour sweep keeps it)
+    now = datetime.now(timezone.utc)
+    job = await jobs.add(Job(
+        job_id=new_job_id(), user_id=user_id, session_id=UUID(session_id), kind="analysis",
+        provider="gemini", model=analysis.model, input_ids=(document.id,),
+        document_ids=(document.id,), created_at=now, status="finished",
+        started_at=now, finished_at=now, result_id=analysis.analysis_id, result_status="ok",
+    ))
 
     samples = {
         **PATH_SAMPLES,
         "session_id": _id_samples(UUID(session_id)),
         "document_id": _id_samples(UUID(document_id)),
         "analysis_id": _id_samples(analysis.analysis_id),
+        "job_id": (str(job.job_id), str(new_job_id()), str(uuid4()), "not-a-uuid"),
     }
     callers = {
         "logged in": {SESSION_COOKIE: token},
@@ -113,6 +126,7 @@ async def test_no_get_route_changes_state():
         "stale cookie": {SESSION_COOKIE: "not.a.jwt"},
     }
     before = store._state.copy()
+    jobs_before = dict(jobs._jobs)
     files_before = _files(runtime.storage.root)
     urls = sorted(url for path in _get_paths(app) for url in _expand(path, samples))
     assert len(urls) > len(READ_ONLY_GET_PATHS)  # parameters were expanded
@@ -125,6 +139,7 @@ async def test_no_get_route_changes_state():
                 response = await client.get(url)
                 assert response.status_code < 500, (label, url, response.text)
                 assert store._state == before, f"GET {url} ({label}) changed stored state"
+                assert jobs._jobs == jobs_before, f"GET {url} ({label}) changed the job store"
                 assert _files(runtime.storage.root) == files_before, f"GET {url} ({label}) changed files"
                 assert registry.calls == [], f"GET {url} ({label}) called a provider"
                 for header in response.headers.get_list("set-cookie"):  # never logs anyone in

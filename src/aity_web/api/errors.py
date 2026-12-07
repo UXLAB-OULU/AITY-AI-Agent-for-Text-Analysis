@@ -7,15 +7,18 @@ import math
 from collections.abc import Mapping
 from http import HTTPStatus
 from typing import Any
+from uuid import UUID
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from aity_web.llm.catalog import ModelNotActiveError, UnknownModelError, UnknownProviderError
 from aity_web.llm.errors import ProviderError
 from aity_web.models.api import ErrorDetail, ErrorOut
 from aity_web.repositories.base import NotFoundError
+from aity_web.services.analysis_service import MissingApiKeyError
 from aity_web.services.apikey_service import (
     ApiKeyError,
     StoredKeyUnreadableError,
@@ -26,6 +29,20 @@ from aity_web.services.auth_service import (
     InvalidUsernameError,
     RegistrationError,
     UsernameTakenError,
+)
+from aity_web.services.jobs import (
+    ApiKeyInUseError,
+    DuplicateJobError,
+    HasQueuedJobsError,
+    HasRunningJobError,
+    JobError,
+    JobFinishedError,
+    JobLostError,
+    JobNotFoundError,
+    JobRunningError,
+    NotRetryableError,
+    ShuttingDownError,
+    TooManyJobsError,
 )
 from aity_web.services.text_extraction import (
     DocumentRejectedError,
@@ -71,6 +88,22 @@ DOCUMENT_REJECTED_CODES: Mapping[type[DocumentRejectedError], str] = {
 }
 
 
+#: Status and error code per job error (ADR-006 §7.3); the message is the error's own.
+JOB_ERROR_ANSWERS: Mapping[type[JobError], tuple[int, str]] = {
+    JobNotFoundError: (404, "job_not_found"),
+    JobLostError: (410, "job_lost"),
+    DuplicateJobError: (409, "duplicate_job"),
+    JobRunningError: (409, "job_running"),
+    JobFinishedError: (409, "job_finished"),
+    HasQueuedJobsError: (409, "has_queued_jobs"),
+    HasRunningJobError: (409, "has_running_job"),
+    ApiKeyInUseError: (409, "api_key_in_use"),
+    NotRetryableError: (409, "not_retryable"),
+    TooManyJobsError: (429, "too_many_jobs"),
+    ShuttingDownError: (503, "shutting_down"),
+}
+
+
 class ApiError(Exception):
     """Raised by routes and dependencies to answer with a given status, code and message."""
 
@@ -91,11 +124,19 @@ class ApiError(Exception):
 
 
 def error_response(
-    status_code: int, code: str, message: str, *, headers: Mapping[str, str] | None = None
+    status_code: int,
+    code: str,
+    message: str,
+    *,
+    headers: Mapping[str, str] | None = None,
+    job_ids: list[UUID] | None = None,
 ) -> JSONResponse:
-    """Build a JSON response in the single error shape."""
-    body = ErrorOut(error=ErrorDetail(code=code, message=message))
-    return JSONResponse(body.model_dump(), status_code=status_code, headers=dict(headers or {}))
+    """Build a JSON response in the single error shape (job_ids only when given)."""
+    body = ErrorOut(error=ErrorDetail(code=code, message=message, job_ids=job_ids))
+    return JSONResponse(
+        body.model_dump(mode="json", exclude_none=True),
+        status_code=status_code, headers=dict(headers or {}),
+    )
 
 
 # --- handlers ---
@@ -178,6 +219,33 @@ async def _document_rejected(request: Request, exc: DocumentRejectedError) -> JS
     return error_response(422, code, str(exc))
 
 
+async def _job_error(request: Request, exc: JobError) -> JSONResponse:
+    """Job errors: status and code from JOB_ERROR_ANSWERS; 409 has_queued_jobs lists the jobs."""
+    status, code = next(
+        (answer for cls, answer in JOB_ERROR_ANSWERS.items() if isinstance(exc, cls)),
+        (409, "job_error"),
+    )
+    job_ids = list(exc.job_ids) if isinstance(exc, HasQueuedJobsError) else None
+    return error_response(status, code, exc.message, job_ids=job_ids)
+
+
+async def _unknown_model(request: Request, exc: LookupError) -> JSONResponse:
+    """Provider or model not in the catalogue."""
+    return error_response(422, "unknown_model", "This provider does not offer the selected model.")
+
+
+async def _model_not_active(request: Request, exc: ModelNotActiveError) -> JSONResponse:
+    """A Built-in model other than the pinned one; the message names the active model."""
+    return error_response(422, "model_not_active", str(exc))
+
+
+async def _missing_api_key(request: Request, exc: MissingApiKeyError) -> JSONResponse:
+    """A cloud provider was chosen with no key saved."""
+    return error_response(
+        422, "missing_api_key", "No API key is saved for this provider. Add one first."
+    )
+
+
 async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
     """Anything else: 500 with a fixed message; only the exception type is logged here."""
     log.error("unhandled %s on %s %s", type(exc).__name__, request.method, request.url.path)
@@ -198,6 +266,11 @@ def install_exception_handlers(app: FastAPI) -> None:
         (UsernameTakenError, _username_taken),
         (RegistrationError, _registration_error),
         (DocumentRejectedError, _document_rejected),
+        (JobError, _job_error),
+        (UnknownProviderError, _unknown_model),
+        (UnknownModelError, _unknown_model),
+        (ModelNotActiveError, _model_not_active),
+        (MissingApiKeyError, _missing_api_key),
         (Exception, _unhandled),
     ]
     for exc_class, handler in handlers:
@@ -213,6 +286,7 @@ def _describe(err: Mapping[str, Any]) -> str:
 
 __all__ = [
     "DOCUMENT_REJECTED_CODES",
+    "JOB_ERROR_ANSWERS",
     "PROVIDER_ERROR_STATUS",
     "ApiError",
     "error_response",

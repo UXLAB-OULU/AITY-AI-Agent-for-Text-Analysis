@@ -19,6 +19,7 @@ from aity_web.services.apikey_service import ApiKeyService
 from aity_web.services.auth_service import AuthService
 from aity_web.services.crypto import FernetCipher
 from aity_web.services.document_service import DocumentService
+from aity_web.services.jobs import JobRunner
 from aity_web.services.session_service import SessionService
 from aity_web.services.upload_storage import UploadStorage
 
@@ -50,19 +51,25 @@ def make_runtime(
     registry: FakeKeyRegistry | None = None,
     uploads_dir: Path | None = None,
     providers: LLMProviderRegistry | None = None,
+    runner: JobRunner | None = None,
+    shim=None,
 ) -> Runtime:
     """A runtime on the in-memory fakes with a fresh master key, JWT secret and upload folder.
 
     `registry` stands in for key checks only; `providers` is the catalogue registry behind
-    GET /providers and the analysis service (the real one by default; it makes no calls).
+    GET /providers and the analysis service (the real one by default; it makes no calls);
+    `runner` is the job runner (a fresh one by default); `shim` stands in for the Ollama
+    tracking shim of AITY Built-in runs.
     """
     store = store or InMemoryStore(clock=StepClock())
     storage = UploadStorage(uploads_dir or Path(_UPLOADS.name) / uuid4().hex)
     providers = providers or build_default_registry()
+    runner = runner or JobRunner()
     apikeys = ApiKeyService(
         store.uow_factory,
         FernetCipher(Fernet.generate_key()),
         registry=registry or FakeKeyRegistry(),  # type: ignore[arg-type]
+        jobs=runner.store,
     )
     return Runtime(
         jwt_secret=os.urandom(32),
@@ -71,9 +78,14 @@ def make_runtime(
         storage=storage,
         auth_service=AuthService(store.uow_factory, bcrypt_rounds=TEST_BCRYPT_ROUNDS),
         apikey_service=apikeys,
-        session_service=SessionService(store.uow_factory, storage),
-        document_service=DocumentService(store.uow_factory, storage, clock=StepClock()),
-        analysis_service=AnalysisService(store.uow_factory, storage, apikeys, registry=providers),
+        session_service=SessionService(store.uow_factory, storage, jobs=runner.store),
+        document_service=DocumentService(
+            store.uow_factory, storage, clock=StepClock(), jobs=runner.store
+        ),
+        analysis_service=AnalysisService(
+            store.uow_factory, storage, apikeys, registry=providers, runner=runner, shim=shim
+        ),
+        job_runner=runner,
     )
 
 

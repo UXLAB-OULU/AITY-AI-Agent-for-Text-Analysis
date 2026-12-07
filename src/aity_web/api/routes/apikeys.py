@@ -37,10 +37,11 @@ async def get_key(provider: str, user: CurrentUser, keys: ApiKeyServiceDep) -> A
 
 
 @router.delete(
-    "/{provider}", status_code=204, response_class=Response, responses={404: {"model": ErrorOut}}
+    "/{provider}", status_code=204, response_class=Response,
+    responses={404: {"model": ErrorOut}, 409: {"model": ErrorOut}},
 )
 async def delete_key(provider: str, user: CurrentUser, keys: ApiKeyServiceDep) -> Response:
-    """Delete the stored key for a provider; 404 if none is stored."""
+    """Delete the stored key for a provider; 404 if none is stored, 409 while a job of that provider waits or runs."""
     await keys.delete_key(user_id=user.id, provider=provider)
     return Response(status_code=204)
 

@@ -62,12 +62,12 @@ async def update_session(
 
 @router.delete(
     "/{session_id}", status_code=204, response_class=Response,
-    responses={404: {"model": ErrorOut}},
+    responses={404: {"model": ErrorOut}, 409: {"model": ErrorOut}},
 )
 async def delete_session(
     session_id: UUID, user: CurrentUser, sessions: SessionServiceDep
 ) -> Response:
-    """Delete a session with its documents, their text files and their analyses."""
+    """Delete a session with its documents, text files and results; 409 while a job uses it."""
     await sessions.delete(user_id=user.id, session_id=session_id)
     return Response(status_code=204)
 

@@ -88,10 +88,16 @@ def test_document_out_hides_paths_and_hashes():
 
 
 def test_analysis_create():
-    body = AnalysisCreate.model_validate({"provider": "gemini", "model": " gemini-3.5-flash-lite "})
-    assert body.model == "gemini-3.5-flash-lite"
-    for bad in ({"provider": "bard", "model": "x"}, {"provider": "gemini", "model": ""},
-                {"provider": "gemini"}):
+    did = str(uuid4())
+    body = AnalysisCreate.model_validate(
+        {"document_id": did, "provider": "gemini", "model": " gemini-3.5-flash-lite "}
+    )
+    assert body.model == "gemini-3.5-flash-lite" and str(body.document_id) == did
+    for bad in ({"document_id": did, "provider": "bard", "model": "x"},
+                {"document_id": did, "provider": "gemini", "model": ""},
+                {"document_id": did, "provider": "gemini"},
+                {"provider": "gemini", "model": "gemini-3.5-flash-lite"},
+                {"document_id": "not-a-uuid", "provider": "gemini", "model": "x"}):
         with pytest.raises(ValidationError):
             AnalysisCreate.model_validate(bad)
 
@@ -99,7 +105,8 @@ def test_analysis_create():
 def test_analysis_create_refuses_a_prompt_variant():
     with pytest.raises(ValidationError):
         AnalysisCreate.model_validate(
-            {"provider": "gemini", "model": "m", "prompt_variant": "default_analysis"})
+            {"document_id": str(uuid4()), "provider": "gemini", "model": "m",
+             "prompt_variant": "default_analysis"})
 
 
 def test_analysis_result_out_hides_server_fields():

@@ -1,5 +1,5 @@
 """Request and response bodies for the API: errors, health, accounts, keys, sessions, documents,
-providers and analyses.
+providers, analyses and jobs.
 """
 
 from __future__ import annotations
@@ -29,12 +29,13 @@ _RESPONSE = ConfigDict(extra="forbid", frozen=True)
 
 
 class ErrorDetail(BaseModel):
-    """Machine-readable code and a short, user-safe message."""
+    """Machine-readable code and a short, user-safe message; job_ids only on 409 has_queued_jobs."""
 
     model_config = _RESPONSE
 
     code: str
     message: str
+    job_ids: list[UUID] | None = None
 
 
 class ErrorOut(BaseModel):
@@ -223,10 +224,11 @@ class ProviderOut(BaseModel):
 
 
 class AnalysisCreate(BaseModel):
-    """Request body to start an analysis: the user picks provider and model."""
+    """Request body to start an analysis: a document of the path's session, provider and model."""
 
     model_config = _REQUEST
 
+    document_id: UUID
     provider: ProviderName
     model: Name
 
@@ -285,6 +287,43 @@ class AnalysisResultOut(BaseModel):
         )
 
 
+# --- jobs (ADR-006) ---
+
+JobKindOut = Literal["analysis", "comparison", "synthesis"]
+JobStatusOut = Literal["queued", "running", "finished", "failed"]
+
+
+class JobErrorOut(BaseModel):
+    """Why a job ended without a result row."""
+
+    model_config = _RESPONSE
+
+    code: str
+    message: str
+
+
+class JobOut(BaseModel):
+    """A job as the API returns it; the result itself is read from the action's own route."""
+
+    model_config = _RESPONSE
+
+    id: UUID
+    kind: JobKindOut
+    session_id: UUID
+    provider: ProviderName
+    model: str
+    input_ids: list[UUID]
+    retry_of: UUID | None
+    status: JobStatusOut
+    queue_position: int | None
+    result_id: UUID | None
+    result_status: AnalysisStatus | None
+    error: JobErrorOut | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
 __all__ = [
     "AccountIn",
     "AnalysisCreate",
@@ -296,6 +335,10 @@ __all__ = [
     "ErrorDetail",
     "ErrorOut",
     "HealthOut",
+    "JobErrorOut",
+    "JobKindOut",
+    "JobOut",
+    "JobStatusOut",
     "ModelOut",
     "ProviderOut",
     "SessionCreate",
