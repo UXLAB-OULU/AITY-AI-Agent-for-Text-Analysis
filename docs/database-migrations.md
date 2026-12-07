@@ -36,5 +36,6 @@ An autogenerate run with no table changes produces an empty migration; delete it
 
 - `0001`: the four base tables (users, sessions, documents, analysis results).
 - `0002`: stored API keys and the logout timestamp on users.
+- `0003`: comparisons, syntheses and their input links; the failure kind on analysis results (existing failed rows marked `other`); the unused analysis cache column and index dropped. Hand edits on top of autogenerate: the backfill and the two failure-kind checks on `analysis_results`, and the cache column's check restored on downgrade.
 
 See [database schema](database-schema.md).

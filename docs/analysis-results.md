@@ -3,7 +3,7 @@
 A stored analysis result has two layers:
 
 - the **payload**: what the model generated (summary, keywords, topics);
-- everything the service adds: provider and model used, prompt variant, token usage, sustainability estimate, cache key and audit timestamps.
+- everything the service adds: provider and model used, prompt variant, token usage, sustainability estimate, cache key (stored, not used in v1), failure kind and audit timestamps.
 
 ## Status
 
@@ -14,6 +14,19 @@ A stored analysis result has two layers:
 | `failed` | No usable payload | none | short, sanitised reason |
 
 Problems that make a result `partial` never trigger a retry.
+
+## Failure kind
+
+Every `failed` row records why it failed, and no other row has one:
+
+| Kind | Cause | User may retry |
+|---|---|---|
+| `invalid_json` | the output was not valid JSON | yes |
+| `schema_mismatch` | valid JSON that does not match the schema | yes |
+| `length` | the output hit the token limit | yes |
+| `other` | anything else: provider error, content filter, unclassified | no, start a new request |
+
+A retry overwrites the failed row in place; earlier attempts are not kept. Comparisons and syntheses use the same status and failure-kind rules. Rows stored before failure kinds existed were marked `other`.
 
 ## Payload clean-up
 
