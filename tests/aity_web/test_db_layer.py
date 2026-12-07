@@ -19,7 +19,12 @@ from aity_web.db import (
     metadata,
 )
 from aity_web.db.tables import analysis_results
-from aity_web.models import AnalysisResult, SustainabilityMetrics
+from aity_web.models import (
+    AnalysisResult,
+    ComparisonResult,
+    SustainabilityMetrics,
+    SynthesisResult,
+)
 from aity_web.repositories.sqlalchemy.analyses import from_row, to_row
 
 T0 = datetime(2026, 11, 25, 10, 0, tzinfo=timezone.utc)
@@ -77,7 +82,8 @@ def test_make_engine_does_not_connect():
 
 def test_tables():
     assert set(metadata.tables) == {
-        "users", "sessions", "documents", "analysis_results", "user_api_keys"
+        "users", "sessions", "documents", "analysis_results", "user_api_keys",
+        "comparisons", "syntheses", "synthesis_inputs",
     }
 
 
@@ -99,16 +105,52 @@ def test_planned_indexes():
         "ix_documents_user_session_uploaded",
         "ix_analysis_results_user_session_created",
         "ix_analysis_results_user_document_created",
-        "ix_analysis_results_cache_lookup",
+        "ix_comparisons_user_session_created",
+        "ix_comparisons_analysis_a",
+        "ix_comparisons_analysis_b",
+        "ix_syntheses_user_session_created",
+        "ix_synthesis_inputs_analysis",
+    }  # no cache-lookup index: no analysis cache in v1
+
+
+def _fk_targets(table) -> dict[str, tuple[str, str]]:
+    """Map each foreign key name to (referenced columns, ondelete)."""
+    return {
+        fk.name: (",".join(e.target_fullname for e in fk.elements), fk.ondelete)
+        for fk in table.foreign_key_constraints
     }
-    cache = next(i for i in analysis_results.indexes if i.name == "ix_analysis_results_cache_lookup")
-    assert [c.name for c in cache.columns] == [
-        "user_id", "content_hash", "provider", "model", "prompt_variant",
-    ]
+
+
+def test_comparison_and_synthesis_inputs_cascade_with_their_analyses():
+    comparisons, inputs = metadata.tables["comparisons"], metadata.tables["synthesis_inputs"]
+    assert _fk_targets(comparisons)["fk_comparisons_analysis_a_id"] == (
+        "analysis_results.analysis_id", "CASCADE")
+    assert _fk_targets(comparisons)["fk_comparisons_analysis_b_id"] == (
+        "analysis_results.analysis_id", "CASCADE")
+    assert _fk_targets(inputs) == {
+        "fk_synthesis_inputs_synthesis": ("syntheses.synthesis_id", "CASCADE"),
+        "fk_synthesis_inputs_analysis_id": ("analysis_results.analysis_id", "CASCADE"),
+    }
+    assert [c.name for c in inputs.primary_key] == ["synthesis_id", "position"]
+
+
+@pytest.mark.parametrize("table", ["analysis_results", "comparisons", "syntheses"])
+def test_result_tables_check_failure_kind(table):
+    checks = {c.name: str(c.sqltext) for c in metadata.tables[table].constraints
+              if type(c).__name__ == "CheckConstraint"}
+    assert checks[f"ck_{table}_failure_kind"] == "(status = 'failed') = (failure_kind IS NOT NULL)"
+    assert "'other'" in checks[f"ck_{table}_failure_kind_value"]
 
 
 def test_analysis_columns_match_the_domain_model():
     assert set(analysis_results.c.keys()) == set(AnalysisResult.model_fields)
+
+
+def test_comparison_and_synthesis_columns_match_the_domain_models():
+    assert set(metadata.tables["comparisons"].c.keys()) == set(ComparisonResult.model_fields)
+    # the inputs live in synthesis_inputs
+    assert set(metadata.tables["syntheses"].c.keys()) == set(SynthesisResult.model_fields) - {
+        "analysis_ids"}
 
 
 # --- unit of work guards ------------------------------------------------------------
@@ -164,7 +206,8 @@ def _result(**kw) -> AnalysisResult:
 
 @pytest.mark.parametrize("kw", [
     {},
-    {"status": "failed", "payload": None, "token_usage": None, "error": "TimeoutError"},
+    {"status": "failed", "payload": None, "token_usage": None, "error": "TimeoutError",
+     "failure_kind": "other"},
     {"truncated": True, "truncation_warning": "cut at 16k tokens"},
 ])
 def test_analysis_row_round_trip(kw):

@@ -23,8 +23,10 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 
 from aity_web.llm.types import PROVIDER_NAMES
+from aity_web.models._result_rules import FAILURE_KINDS
 from aity_web.models.document import FILENAME_MAX
 from aity_web.models.session import SESSION_DESCRIPTION_MAX, SESSION_NAME_MAX
+from aity_web.models.synthesis_result import SYNTHESIS_INPUTS_MAX
 from aity_web.models.user import USERNAME_MAX
 from aity_web.models.user_api_key import CLOUD_PROVIDER_NAMES, KEY_HINT_MAX
 
@@ -41,6 +43,30 @@ def _tz() -> DateTime:
 def _in(column: str, values: tuple[str, ...]) -> str:
     """Build a SQL 'column IN (...)' check expression."""
     return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+def _result_checks(table: str) -> list[CheckConstraint]:
+    """CHECKs shared by analysis_results, comparisons and syntheses (the row rules of
+    models/_result_rules.py): status, payload, token usage, failure kind and times.
+    """
+    return [
+        CheckConstraint("schema_version >= 1", name=f"ck_{table}_schema_version"),
+        CheckConstraint(_in("provider", PROVIDER_NAMES), name=f"ck_{table}_provider"),
+        CheckConstraint(_in("status", ("ok", "partial", "failed")), name=f"ck_{table}_status"),
+        CheckConstraint("(status = 'failed') = (payload IS NULL)", name=f"ck_{table}_payload"),
+        CheckConstraint(
+            "status = 'failed' OR token_usage IS NOT NULL", name=f"ck_{table}_token_usage"
+        ),
+        # failed rows always carry a kind, other rows never do (ADR-006 §4.10)
+        CheckConstraint(
+            "(status = 'failed') = (failure_kind IS NOT NULL)", name=f"ck_{table}_failure_kind"
+        ),
+        CheckConstraint(
+            f"failure_kind IS NULL OR {_in('failure_kind', FAILURE_KINDS)}",
+            name=f"ck_{table}_failure_kind_value",
+        ),
+        CheckConstraint("finished_at >= created_at", name=f"ck_{table}_times"),
+    ]
 
 
 users = Table(
@@ -127,7 +153,7 @@ analysis_results = Table(
     Column("payload", JSONB(none_as_null=True), nullable=True),
     Column("token_usage", JSONB(none_as_null=True), nullable=True),
     Column("sustainability", JSONB(none_as_null=True), nullable=False),
-    # cache key (lookup arrives in W6, ADR-008)
+    # cache key: stored, never looked up in v1 (no analysis cache)
     Column("content_hash", String(64), nullable=False),
     Column("cache_key_version", Integer, nullable=False),
     # input handling (ADR-007)
@@ -136,6 +162,7 @@ analysis_results = Table(
     # audit
     Column("status", String(8), nullable=False),
     Column("error", Text, nullable=True),
+    Column("failure_kind", String(16), nullable=True),  # failed rows only (ADR-006 §4.10)
     Column("created_at", _tz(), nullable=False),
     Column("finished_at", _tz(), nullable=False),
     ForeignKeyConstraint(
@@ -147,19 +174,12 @@ analysis_results = Table(
         ["session_id", "user_id"], ["sessions.id", "sessions.user_id"],
         name="fk_analysis_results_session", ondelete="CASCADE",
     ),
-    CheckConstraint("schema_version >= 1", name="ck_analysis_results_schema_version"),
-    CheckConstraint(_in("provider", PROVIDER_NAMES), name="ck_analysis_results_provider"),
-    CheckConstraint(_in("status", ("ok", "partial", "failed")), name="ck_analysis_results_status"),
+    *_result_checks("analysis_results"),
     CheckConstraint("content_hash ~ '^[0-9a-f]{64}$'", name="ck_analysis_results_content_hash"),
     CheckConstraint("cache_key_version >= 1", name="ck_analysis_results_cache_key_version"),
-    CheckConstraint("(status = 'failed') = (payload IS NULL)", name="ck_analysis_results_payload"),
-    CheckConstraint(
-        "status = 'failed' OR token_usage IS NOT NULL", name="ck_analysis_results_token_usage"
-    ),
     CheckConstraint(
         "truncated = (truncation_warning IS NOT NULL)", name="ck_analysis_results_truncation"
     ),
-    CheckConstraint("finished_at >= created_at", name="ck_analysis_results_times"),
 )
 # session feed
 Index(
@@ -171,12 +191,109 @@ Index(
     "ix_analysis_results_user_document_created",
     analysis_results.c.user_id, analysis_results.c.document_id, analysis_results.c.created_at.desc(),
 )
-# W6 cache lookup; cache_key_version and status are checked inline
-Index(
-    "ix_analysis_results_cache_lookup",
-    analysis_results.c.user_id, analysis_results.c.content_hash, analysis_results.c.provider,
-    analysis_results.c.model, analysis_results.c.prompt_variant,
+
+
+def _result_columns() -> list[Column]:
+    """Provenance, blob and audit columns shared by comparisons and syntheses."""
+    return [
+        Column("provider", String(32), nullable=False),
+        Column("model", String(NAME_MAX), nullable=False),
+        Column("prompt_variant", String(NAME_MAX), nullable=False),
+        Column("payload", JSONB(none_as_null=True), nullable=True),
+        Column("token_usage", JSONB(none_as_null=True), nullable=True),
+        # computed from the input analyses (ADR-010 §4.6)
+        Column("sustainability", JSONB(none_as_null=True), nullable=False),
+        Column("status", String(8), nullable=False),
+        Column("error", Text, nullable=True),
+        Column("failure_kind", String(16), nullable=True),
+        Column("created_at", _tz(), nullable=False),
+        Column("finished_at", _tz(), nullable=False),
+    ]
+
+
+def _analysis_fk(column: str, table: str) -> ForeignKey:
+    """An input link to an analysis: the dependent row goes with the analysis (ADR-010 §4.8)."""
+    return ForeignKey(
+        "analysis_results.analysis_id", name=f"fk_{table}_{column}", ondelete="CASCADE"
+    )
+
+
+# Comparisons (ADR-010): two input analyses on the row; deleting either input deletes
+# the comparison (database cascade). Inputs from the same session are checked by the
+# service, not by a foreign key (§4.8).
+comparisons = Table(
+    "comparisons",
+    metadata,
+    Column("comparison_id", Uuid, primary_key=True),
+    Column("schema_version", SmallInteger, nullable=False),
+    Column("session_id", Uuid, nullable=False),
+    Column(
+        "user_id", Uuid,
+        ForeignKey("users.id", name="fk_comparisons_user", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("analysis_a_id", Uuid, _analysis_fk("analysis_a_id", "comparisons"), nullable=False),
+    Column("analysis_b_id", Uuid, _analysis_fk("analysis_b_id", "comparisons"), nullable=False),
+    *_result_columns(),
+    ForeignKeyConstraint(
+        ["session_id", "user_id"], ["sessions.id", "sessions.user_id"],
+        name="fk_comparisons_session", ondelete="CASCADE",
+    ),
+    *_result_checks("comparisons"),
+    CheckConstraint("analysis_a_id <> analysis_b_id", name="ck_comparisons_distinct_inputs"),
 )
+Index(
+    "ix_comparisons_user_session_created",
+    comparisons.c.user_id, comparisons.c.session_id, comparisons.c.created_at.desc(),
+)
+# deleting an analysis finds its comparisons without a table scan
+Index("ix_comparisons_analysis_a", comparisons.c.analysis_a_id)
+Index("ix_comparisons_analysis_b", comparisons.c.analysis_b_id)
+
+# Syntheses (ADR-010): 2-5 inputs in synthesis_inputs. The link CASCADE alone would
+# leave a synthesis with fewer inputs, so the analyses and documents repositories
+# delete the dependent syntheses first (§4.8).
+syntheses = Table(
+    "syntheses",
+    metadata,
+    Column("synthesis_id", Uuid, primary_key=True),
+    Column("schema_version", SmallInteger, nullable=False),
+    Column("session_id", Uuid, nullable=False),
+    Column(
+        "user_id", Uuid,
+        ForeignKey("users.id", name="fk_syntheses_user", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    *_result_columns(),
+    ForeignKeyConstraint(
+        ["session_id", "user_id"], ["sessions.id", "sessions.user_id"],
+        name="fk_syntheses_session", ondelete="CASCADE",
+    ),
+    *_result_checks("syntheses"),
+)
+Index(
+    "ix_syntheses_user_session_created",
+    syntheses.c.user_id, syntheses.c.session_id, syntheses.c.created_at.desc(),
+)
+
+synthesis_inputs = Table(
+    "synthesis_inputs",
+    metadata,
+    Column(
+        "synthesis_id", Uuid,
+        ForeignKey("syntheses.synthesis_id", name="fk_synthesis_inputs_synthesis", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("position", SmallInteger, primary_key=True),  # 0-based label order
+    Column(
+        "analysis_id", Uuid, _analysis_fk("analysis_id", "synthesis_inputs"), nullable=False
+    ),
+    UniqueConstraint("synthesis_id", "analysis_id", name="uq_synthesis_inputs_synthesis_analysis"),
+    CheckConstraint(
+        f"position BETWEEN 0 AND {SYNTHESIS_INPUTS_MAX - 1}", name="ck_synthesis_inputs_position"
+    ),
+)
+Index("ix_synthesis_inputs_analysis", synthesis_inputs.c.analysis_id)
 
 # BYOK keys (ADR-005): one Fernet token per user and cloud provider
 user_api_keys = Table(

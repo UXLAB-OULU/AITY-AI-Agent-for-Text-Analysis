@@ -6,8 +6,9 @@
   repositories use). This is the safety net for what a review can miss,
   e.g. a CHECK change on an existing table that autogenerate does not detect;
 * downgrade base leaves no application tables behind;
-* the database itself refuses rows that break ownership, even if a
-  repository check were ever skipped.
+* the database itself refuses rows that break ownership or the result row
+  rules, even if a repository check were ever skipped;
+* 0003 classifies existing failed analyses as "other" and steps down cleanly.
 
 Every test leaves the database at head, so the contract suite can follow.
 """
@@ -27,10 +28,22 @@ from sqlalchemy.exc import IntegrityError
 
 from aity_web.db import make_engine, metadata
 from aity_web.db.migrate import alembic_config, downgrade, upgrade
-from aity_web.db.tables import documents, sessions, user_api_keys, users
+from aity_web.db.tables import (
+    analysis_results,
+    comparisons,
+    documents,
+    sessions,
+    syntheses,
+    synthesis_inputs,
+    user_api_keys,
+    users,
+)
 
-APP_TABLES = {"users", "sessions", "documents", "analysis_results", "user_api_keys"}
-HEAD = "0002"
+APP_TABLES = {
+    "users", "sessions", "documents", "analysis_results", "user_api_keys",
+    "comparisons", "syntheses", "synthesis_inputs",
+}
+HEAD = "0003"
 T0 = datetime(2026, 11, 25, 10, 0, tzinfo=timezone.utc)
 
 
@@ -78,7 +91,7 @@ def at_head(db_url):
 def test_single_linear_history():
     script = ScriptDirectory.from_config(alembic_config())
     assert script.get_heads() == [HEAD]
-    assert [r.revision for r in script.walk_revisions()] == ["0002", "0001"]
+    assert [r.revision for r in script.walk_revisions()] == ["0003", "0002", "0001"]
 
 
 def test_upgrade_downgrade_upgrade(at_head):
@@ -192,6 +205,216 @@ def test_database_refuses_bad_api_key_rows(at_head):
         await conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": alice})
         left = (await conn.execute(text("SELECT count(*) FROM user_api_keys"))).scalar_one()
         assert left == 0  # ON DELETE CASCADE
+        await conn.commit()
+
+    _run(go, url)
+
+
+# --- 0003: comparisons, syntheses, failure_kind; analysis cache dropped ---------------------
+
+
+def _seed_owner(alice, sid, did):
+    """Rows for one user, session and document (raw inserts, no repository)."""
+    return [
+        (insert(users), {"id": alice, "username": "alice", "password_hash": "h", "created_at": T0}),
+        (insert(sessions), {"id": sid, "user_id": alice, "name": "s", "description": None,
+                            "created_at": T0, "updated_at": T0}),
+        (insert(documents), {"id": did, "session_id": sid, "user_id": alice,
+                             "original_filename": "x.txt", "source_type": "txt",
+                             "text_path": f"{alice}/{sid}/{did}_x.txt", "text_sha256": "a" * 64,
+                             "char_count": 1, "uploaded_at": T0}),
+    ]
+
+
+def _analysis_row(alice, sid, did, **kw):
+    return {
+        "analysis_id": uuid4(), "schema_version": 1, "session_id": sid, "document_id": did,
+        "user_id": alice, "provider": "gemini", "model": "m", "prompt_variant": "default_analysis",
+        "payload": {"summary": "s", "keywords": [], "topics": []},
+        "token_usage": {"prompt_tokens": 1, "output_tokens": 1},
+        "sustainability": {"estimate_status": "unavailable", "latency_seconds": 1.0},
+        "content_hash": "b" * 64, "cache_key_version": 1, "truncated": False,
+        "truncation_warning": None, "status": "ok", "error": None,
+        "created_at": T0, "finished_at": T0, **kw,
+    }
+
+
+def _result_row(alice, sid, **kw):
+    return {
+        "schema_version": 1, "session_id": sid, "user_id": alice, "provider": "ollama",
+        "model": "qwen3.5:4b", "prompt_variant": "default_comparison",
+        "payload": {"summary": "s"}, "token_usage": {"prompt_tokens": 1, "output_tokens": 1},
+        "sustainability": {"energy_kwh": 0, "co2e_kg": 0}, "status": "ok", "error": None,
+        "failure_kind": None, "created_at": T0, "finished_at": T0, **kw,
+    }
+
+
+def _indexes(url, table) -> set[str]:
+    async def go(conn):
+        return {i["name"] for i in await conn.run_sync(lambda c: inspect(c).get_indexes(table))}
+
+    return _run(go, url)
+
+
+def test_0003_classifies_old_failed_rows_and_steps_down(at_head):
+    """Upgrading 0002 -> 0003 marks existing failed analyses "other" and drops the cache
+    column and index; stepping down restores them and drops only 0003's tables."""
+    url = at_head
+    downgrade(url, "0002")
+    alice, sid, did = uuid4(), uuid4(), uuid4()
+    ok_id, failed_id = uuid4(), uuid4()
+
+    async def seed(conn):
+        await conn.execute(text("TRUNCATE users CASCADE"))
+        for stmt, row in _seed_owner(alice, sid, did):
+            await conn.execute(stmt.values(**row))
+        cols = ("analysis_id, schema_version, session_id, document_id, user_id, provider, model, "
+                "prompt_variant, payload, token_usage, sustainability, content_hash, "
+                "cache_key_version, truncated, status, error, created_at, finished_at")
+        sql = (f"INSERT INTO analysis_results ({cols}) VALUES (:id, 1, :sid, :did, :uid, "
+               "'gemini', 'm', 'default_analysis', CAST(:payload AS JSONB), "
+               "CAST('{\"prompt_tokens\": 1, \"output_tokens\": 1}' AS JSONB), "
+               "CAST('{}' AS JSONB), :hash, 1, false, :status, :error, :t, :t)")
+        await conn.execute(text(sql), {"id": ok_id, "sid": sid, "did": did, "uid": alice,
+                                       "payload": '{"summary": "s"}', "hash": "b" * 64,
+                                       "status": "ok", "error": None, "t": T0})
+        await conn.execute(text(sql), {"id": failed_id, "sid": sid, "did": did, "uid": alice,
+                                       "payload": None, "hash": "b" * 64,
+                                       "status": "failed", "error": "TimeoutError", "t": T0})
+        await conn.commit()
+
+    _run(seed, url)
+    upgrade(url)
+    assert _current(url) == "0003"
+    assert "served_from_analysis_id" not in _columns(url, "analysis_results")
+    assert "ix_analysis_results_cache_lookup" not in _indexes(url, "analysis_results")
+
+    async def kinds(conn):
+        rows = await conn.execute(text("SELECT analysis_id, failure_kind FROM analysis_results"))
+        return dict(rows.all())
+
+    assert _run(kinds, url) == {ok_id: None, failed_id: "other"}
+
+    downgrade(url, "0002")
+    assert not {"comparisons", "syntheses", "synthesis_inputs"} & _tables(url)
+    assert "failure_kind" not in _columns(url, "analysis_results")
+    assert "served_from_analysis_id" in _columns(url, "analysis_results")
+    assert {"ix_analysis_results_cache_lookup", "ix_analysis_results_served_from"} <= _indexes(
+        url, "analysis_results")
+
+    async def served_ok_check(conn):
+        found = await conn.execute(text(
+            "SELECT 1 FROM pg_constraint WHERE conname = 'ck_analysis_results_served_ok'"))
+        return found.first() is not None
+
+    assert _run(served_ok_check, url)
+    upgrade(url)
+    assert _diff(url) == []
+
+    async def clean(conn):
+        await conn.execute(text("TRUNCATE users CASCADE"))
+        await conn.commit()
+
+    _run(clean, url)
+
+
+def test_database_refuses_bad_result_rows(at_head):
+    """failure_kind pairs with failed status and has a fixed value list; a comparison has two
+    different inputs; a synthesis has positions 0-4 and no repeated input."""
+    url = at_head
+    upgrade(url)
+    alice, sid, did = uuid4(), uuid4(), uuid4()
+    a1 = _analysis_row(alice, sid, did)
+    a2 = _analysis_row(alice, sid, did)
+
+    async def go(conn):
+        await conn.execute(text("TRUNCATE users CASCADE"))
+        for stmt, row in _seed_owner(alice, sid, did):
+            await conn.execute(stmt.values(**row))
+        await conn.execute(insert(analysis_results), [a1, a2])
+        await conn.commit()
+
+        failed = {"status": "failed", "payload": None, "error": "x"}
+        for table, row, name in [
+            (analysis_results, _analysis_row(alice, sid, did, **failed),
+             "ck_analysis_results_failure_kind"),
+            (analysis_results, _analysis_row(alice, sid, did, failure_kind="length"),
+             "ck_analysis_results_failure_kind"),
+            (analysis_results, _analysis_row(alice, sid, did, **failed, failure_kind="timeout"),
+             "ck_analysis_results_failure_kind_value"),
+            (comparisons, _result_row(alice, sid, comparison_id=uuid4(),
+                                      analysis_a_id=a1["analysis_id"],
+                                      analysis_b_id=a1["analysis_id"]),
+             "ck_comparisons_distinct_inputs"),
+            (comparisons, _result_row(alice, sid, comparison_id=uuid4(),
+                                      analysis_a_id=a1["analysis_id"],
+                                      analysis_b_id=a2["analysis_id"], **failed),
+             "ck_comparisons_failure_kind"),
+            (comparisons, _result_row(alice, sid, comparison_id=uuid4(),
+                                      analysis_a_id=a1["analysis_id"], analysis_b_id=uuid4()),
+             "fk_comparisons_analysis_b_id"),
+            (syntheses, _result_row(alice, sid, synthesis_id=uuid4(), failure_kind="other"),
+             "ck_syntheses_failure_kind"),
+        ]:
+            with pytest.raises(IntegrityError, match=name):
+                await conn.execute(insert(table).values(**row))
+            await conn.rollback()
+
+        yid = uuid4()
+        await conn.execute(insert(syntheses).values(**_result_row(alice, sid, synthesis_id=yid)))
+        await conn.execute(insert(synthesis_inputs).values(
+            synthesis_id=yid, position=0, analysis_id=a1["analysis_id"]))
+        await conn.commit()
+        for row, name in [
+            ({"position": 5, "analysis_id": a2["analysis_id"]}, "ck_synthesis_inputs_position"),
+            ({"position": 1, "analysis_id": a1["analysis_id"]},
+             "uq_synthesis_inputs_synthesis_analysis"),
+        ]:
+            with pytest.raises(IntegrityError, match=name):
+                await conn.execute(insert(synthesis_inputs).values(synthesis_id=yid, **row))
+            await conn.rollback()
+        await conn.execute(text("TRUNCATE users CASCADE"))
+        await conn.commit()
+
+    _run(go, url)
+
+
+def test_results_cascade_with_their_analyses(at_head):
+    """Deleting an analysis deletes its comparisons and its synthesis_inputs links (the
+    synthesis row itself is the repository's job, ADR-010 §4.8)."""
+    url = at_head
+    upgrade(url)
+    alice, sid, did = uuid4(), uuid4(), uuid4()
+    a1, a2, a3 = (_analysis_row(alice, sid, did) for _ in range(3))
+    cid, kept_cid, yid = uuid4(), uuid4(), uuid4()
+
+    async def go(conn):
+        await conn.execute(text("TRUNCATE users CASCADE"))
+        for stmt, row in _seed_owner(alice, sid, did):
+            await conn.execute(stmt.values(**row))
+        await conn.execute(insert(analysis_results), [a1, a2, a3])
+        await conn.execute(insert(comparisons), [
+            _result_row(alice, sid, comparison_id=cid, analysis_a_id=a2["analysis_id"],
+                        analysis_b_id=a1["analysis_id"]),
+            _result_row(alice, sid, comparison_id=kept_cid, analysis_a_id=a2["analysis_id"],
+                        analysis_b_id=a3["analysis_id"]),
+        ])
+        await conn.execute(insert(syntheses).values(**_result_row(alice, sid, synthesis_id=yid)))
+        await conn.execute(insert(synthesis_inputs), [
+            {"synthesis_id": yid, "position": 0, "analysis_id": a1["analysis_id"]},
+            {"synthesis_id": yid, "position": 1, "analysis_id": a3["analysis_id"]},
+        ])
+        await conn.execute(text("DELETE FROM analysis_results WHERE analysis_id = :id"),
+                           {"id": a1["analysis_id"]})
+        ids = (await conn.execute(text("SELECT comparison_id FROM comparisons"))).scalars().all()
+        assert ids == [kept_cid]
+        links = (await conn.execute(text("SELECT analysis_id FROM synthesis_inputs"))).scalars().all()
+        assert links == [a3["analysis_id"]]
+        await conn.execute(text("DELETE FROM sessions WHERE id = :id"), {"id": sid})
+        for table in ("comparisons", "syntheses", "synthesis_inputs"):
+            left = (await conn.execute(text(f"SELECT count(*) FROM {table}"))).scalar_one()
+            assert left == 0, table
+        await conn.execute(text("TRUNCATE users CASCADE"))
         await conn.commit()
 
     _run(go, url)
