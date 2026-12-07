@@ -27,8 +27,8 @@ class CipherError(Exception):
 
 
 @runtime_checkable
-class Cipher(Protocol): # only keep for tests
-    """Encrypts and decrypts the stored key payload."""
+class Cipher(Protocol):
+    """Encrypts and decrypts the stored key payload; the Protocol is kept for test doubles."""
 
     def encrypt(self, plaintext: bytes) -> bytes:
         """Encrypt bytes."""

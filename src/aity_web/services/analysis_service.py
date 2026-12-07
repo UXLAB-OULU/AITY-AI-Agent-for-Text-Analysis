@@ -376,7 +376,10 @@ class AnalysisService:
     async def run_analysis(
         self, *, user_id: UUID, document_id: UUID, provider: str, model: str
     ) -> AnalysisResult:
-        """Analyse one of the user's documents and store the result, failed ones included."""
+        """Analyse one of the user's documents inline and store the result, failed ones included.
+
+        Test-only: the app submits jobs instead; this runs the same steps without a runner.
+        """
         async with self._uow_factory() as uow:
             document = await uow.documents.get(user_id=user_id, document_id=document_id)
         plan = self._plan(user_id, document, provider, model, ANALYSIS_PROMPT_VARIANT)

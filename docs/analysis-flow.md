@@ -12,7 +12,7 @@ Principles:
 - Problems after the call starts never raise to the caller; they become a stored result with status `failed` and a short, sanitised error. Raw model output and exception text go to the server log only.
 - Sustainability estimation never fails an analysis.
 - If the document is deleted while the call runs, the result is dropped and the job fails with `document_gone`.
-- The same steps can also run inline, without a job (`run_analysis()`), for tests and scripts.
+- The same steps can also run inline, without a job (`run_analysis()`), for tests only.
 - Requests never choose a prompt variant.
 
 Related notes: [jobs](jobs.md), [retry](retry.md), [analysis results](analysis-results.md), [cache key](cache-key.md), [provider adapters](llm-provider-adapters.md), [provider errors](provider-errors.md), [sustainability estimation](sustainability-estimation.md).

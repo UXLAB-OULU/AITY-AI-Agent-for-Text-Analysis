@@ -289,7 +289,10 @@ class InMemoryJobStore:
         ttl: timedelta = JOB_TTL,
         started_at: datetime | None = None,
     ) -> None:
-        """Create an empty store; started_at (default: now) separates lost ids from unknown ones."""
+        """Create an empty store; started_at (default: now) separates lost ids from unknown ones.
+
+        Test-only: clock, ttl and started_at; the app uses the defaults.
+        """
         self._jobs: dict[UUID, Job] = {}
         self._seq = itertools.count(1)
         self._clock = clock
@@ -383,6 +386,7 @@ class InMemoryJobStore:
         return ms is not None and ms < self._started_ms
 
     def __len__(self) -> int:
+        """Number of stored jobs; test-only, for assertions on sweeping."""
         return len(self._jobs)
 
     def _sweep(self) -> None:
@@ -440,7 +444,10 @@ class JobRunner:
         clock: Clock = utc_now,
         new_id: Callable[[], UUID] = new_job_id,
     ) -> None:
-        """Create the runner; it accepts work at once, start() and shutdown() frame the app's life."""
+        """Create the runner; it accepts work at once, start() and shutdown() frame the app's life.
+
+        Test-only: limits, user_caps, clock and new_id; the app uses the defaults.
+        """
         self._store: JobStore = store if store is not None else InMemoryJobStore(clock=clock)
         self._limits = dict(limits)
         self._caps = dict(user_caps)
@@ -538,7 +545,7 @@ class JobRunner:
         log.info("job %s cancelled while queued", job_id)
 
     async def wait_idle(self) -> None:
-        """Wait until no job task is left (tests and maintenance)."""
+        """Wait until no job task is left; test-only, the app never calls it."""
         while self._tasks:
             await asyncio.gather(*list(self._tasks.values()), return_exceptions=True)
 
