@@ -15,6 +15,7 @@ httpx
 sqlalchemy[asyncio]>=2.0,<2.1
 asyncpg>=0.29
 alembic>=1.16
+tzdata; sys_platform == "win32"   # zoneinfo data for alembic.ini's timezone = UTC
 
 # --- Security (ADR-005): Fernet for stored API keys ---
 cryptography>=42
