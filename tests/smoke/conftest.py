@@ -28,6 +28,14 @@ Settings (environment variables, or KEY=value lines in the gitignored repo-root
         off Pouta.
 
 A results table is printed at the end of the run.
+
+test_live_comparison_synthesis.py also needs the development database and the API
+settings (AITY_DATABASE_URL migrated with `alembic upgrade head`, AITY_MASTER_KEY_FILE,
+AITY_JWT_SECRET_FILE, AITY_UPLOADS_DIR; .env lines work). It builds the app in-process,
+writes to that database (one smoke user per provider and run is left behind) and makes
+five calls per provider. Without the database or settings it is skipped. Run it alone:
+
+    $env:AITY_LIVE_TESTS = "1"; python -m pytest tests/smoke/test_live_comparison_synthesis.py -v
 """
 
 from __future__ import annotations
@@ -97,6 +105,7 @@ def selected_providers() -> list[str]:
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "live: real provider calls (opt-in, AITY_LIVE_TESTS=1)")
     config.stash[_RESULTS] = []
+    config.stash[_LINES] = []
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -110,6 +119,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 
 _RESULTS = pytest.StashKey[list]()
+_LINES = pytest.StashKey[list]()
 
 
 @pytest.fixture
@@ -117,6 +127,12 @@ def record_outcome(request: pytest.FixtureRequest):
     """Collect each outcome for the end-of-run table."""
     results = request.config.stash[_RESULTS]
     return results.append
+
+
+@pytest.fixture
+def record_lines(request: pytest.FixtureRequest):
+    """Collect free-form lines (comparison and synthesis runs) for the end-of-run table."""
+    return request.config.stash[_LINES].extend
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config: pytest.Config) -> None:
@@ -140,3 +156,5 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config: pytest.Config)
             tr.write_line(f"{'':9s} summary  : {o.payload.summary[:160]}")
         for line in (*o.issues, *([o.error] if o.error else []), *s.errors):
             tr.write_line(f"{'':9s} ! {line}")
+    for line in config.stash.get(_LINES, []):
+        tr.write_line(line)
