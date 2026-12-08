@@ -5,7 +5,7 @@ The web service lives in `src/aity_web` and is built in layers. Each layer only 
 | Layer | Purpose | Notes |
 |---|---|---|
 | `api` | FastAPI app: settings, startup, routes, error shape, Origin check | [web API](web-api.md) |
-| `services` | Business logic: sessions, documents, analyses, API keys, sustainability | [analysis flow](analysis-flow.md) |
+| `services` | Business logic: sessions, documents, analyses, comparisons, syntheses, jobs, API keys, sustainability | [analysis flow](analysis-flow.md) |
 | `repositories` | Interfaces for reading and writing stored data, plus in-memory fakes for tests | [repository contract](repository-contract.md) |
 | `db` | PostgreSQL engine, table definitions, unit of work, migrations | [database schema](database-schema.md) |
 | `llm` | Provider-independent access to language models | [provider adapters](llm-provider-adapters.md) |

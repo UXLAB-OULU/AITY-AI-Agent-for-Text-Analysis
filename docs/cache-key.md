@@ -1,6 +1,6 @@
 # Cache key
 
-Every analysis result stores a content hash that identifies what was asked: the cleaned document text, the provider, the model and the prompt variant. A per-user lookup that reuses earlier results is planned for week 6.
+Every analysis result stores a content hash that identifies what was asked: the cleaned document text, the provider, the model and the prompt variant. There is no analysis cache in v1 (decided 2026-12-05): every request is a new call, and the hash and its version are stored but not read. They are kept so a cache can be added later without a migration. Comparisons and syntheses store no hash.
 
 ## Text normalisation
 
@@ -8,7 +8,7 @@ Before hashing and before sending to a model, text is normalised: Unicode normal
 
 ## Key version
 
-A version number is stored next to the hash. Lookups only match the current version. Bump it, in the same change, when something that decides what a model is asked changes:
+A version number is stored next to the hash. A future lookup would only match the current version. Bump it, in the same change, when something that decides what a model is asked changes:
 
 - text normalisation or the hash formula;
 - the shipped model catalogue;

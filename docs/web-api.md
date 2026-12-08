@@ -11,7 +11,7 @@ The FastAPI app lives in `src/aity_web/api/`. Routes are thin: they check the re
 - the model catalogue and the provider registry (used to list providers, check API keys and run analyses),
 - the upload folder, created if missing,
 - the job runner (see [jobs](jobs.md)) and EcoLogits,
-- the shared services (accounts, API keys, sessions, documents, analyses).
+- the shared services (accounts, API keys, sessions, documents, analyses, comparisons, syntheses).
 
 Startup stops the process if a secret is missing or malformed, the model catalogue is invalid, the upload folder is not set or cannot be created, or the database URL is unusable. There is no fallback. On shutdown the job runner stops first (queued jobs dropped, running ones given up to 45 seconds), then the database connections are released. Run one uvicorn worker: jobs live in the process.
 
@@ -41,9 +41,11 @@ Every route is under `/api/v1`:
 - `POST` and `GET /api/v1/sessions/{id}/documents`, `GET` and `DELETE /api/v1/documents/{id}`, upload, list, read and delete documents (see [document upload](document-upload.md));
 - `POST /api/v1/sessions/{id}/analyses`, start an analysis as a job; `POST /api/v1/analyses/{id}/retry`, retry a failed one (see [jobs](jobs.md), [retry](retry.md));
 - `GET /api/v1/sessions/{id}/analyses`, `GET /api/v1/documents/{id}/analyses`, `GET` and `DELETE /api/v1/analyses/{id}`, read, list and delete stored analyses (see [analysis results](analysis-results.md));
+- `/api/v1/sessions/{id}/comparisons` and `/api/v1/comparisons/{id}` (with `/retry`), start, list, read, retry and delete comparisons (see [comparison](comparison.md));
+- `/api/v1/sessions/{id}/syntheses` and `/api/v1/syntheses/{id}` (with `/retry`), the same for syntheses (see [synthesis](synthesis.md));
 - `GET` and `DELETE /api/v1/jobs/{id}`, `GET /api/v1/sessions/{id}/jobs`, poll, cancel and list jobs (see [jobs](jobs.md)).
 
-Collections hang under the session they belong to; a single row is addressed by its own id. Comparison and synthesis routes follow in W5 group E.
+Collections hang under the session they belong to; a single row is addressed by its own id.
 
 Everything except health and signup/login needs the login cookie.
 

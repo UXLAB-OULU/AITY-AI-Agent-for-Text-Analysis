@@ -33,6 +33,8 @@ Every route answers errors with the same body:
 | Provider or model not in the catalogue | 422 | `unknown_model` |
 | AITY Built-in model other than the active one | 422 | `model_not_active` |
 | Cloud provider chosen with no key saved | 422 | `missing_api_key` |
+| Comparison or synthesis input that is not `ok` | 422 | `input_not_ok` |
+| Two synthesis inputs from one document | 422 | `duplicate_document_input` |
 | Identical job already queued or running | 409 | `duplicate_job` |
 | Retry of a row a retry cannot fix | 409 | `not_retryable` |
 | Two AITY Built-in jobs already queued or running | 429 | `too_many_jobs` |
@@ -53,6 +55,7 @@ Every route answers errors with the same body:
 - For unexpected errors only the exception type is logged by the handler.
 - `has_queued_jobs` is the only error with an extra field: `error.job_ids` lists the blocking jobs, so the UI can offer to cancel them.
 - A job that ends without a result shows its own `error.code` in the job body, not as an HTTP error (see [jobs](jobs.md)).
+- `input_not_ok` and `duplicate_document_input` name the inputs by their labels (A and B, or 1 to n), not by id.
 
 - Both login failures give the same answer, so usernames cannot be probed through login. Signup does say a name is taken.
 

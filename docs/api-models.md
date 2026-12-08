@@ -28,6 +28,10 @@ Request and response bodies for the web API are separate from the stored domain 
 | Cancel job | none | no content |
 | List or read analyses | none | the analyses, failed ones included |
 | Delete analysis | none | no content |
+| Start comparison or synthesis | two (comparison) or 2-5 (synthesis) distinct analysis ids, provider and model | the job (202) |
+| Retry comparison or synthesis | none | the job (202) |
+| List or read comparisons and syntheses | none | each row with its inputs read live (label, analysis and document ids, document name, provider, model, summary, keywords, topics, energy, CO2e, estimation source, no-estimate flag), the computed sustainability figures, and for comparisons `same_document` |
+| Delete comparison or synthesis | none | no content |
 
 ## Principles
 

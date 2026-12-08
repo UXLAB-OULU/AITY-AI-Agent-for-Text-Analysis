@@ -23,3 +23,4 @@ Every analysis stores an estimate of its energy use and CO2e. All values are est
 - The AITY formula and its constants live in the backend (`config/sustainability_constants.toml`), so changing them never needs a new Ollama image. The file can be replaced with `AITY_SUSTAINABILITY_CONSTANTS`.
 - Warnings stay on the server and are not shown through the API.
 - EcoLogits is initialised once per process.
+- Comparison and synthesis calls are not measured. Their rows carry figures computed from the input analyses instead: a verdict for a comparison, a sum for a synthesis (see [comparison](comparison.md), [synthesis](synthesis.md)).
