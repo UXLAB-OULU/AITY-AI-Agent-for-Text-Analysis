@@ -87,6 +87,7 @@ Design notes live in [`docs/`](docs/), one note per aspect. Code docstrings only
 - [Model catalogue](docs/model-catalog.md)
 - [Model list fetching](docs/model-list-fetching.md)
 - [Ollama estimation shim](docs/ollama-shim.md)
+- [Built-in acceptance check](docs/builtin-acceptance-check.md)
 
 **Web API**
 - [Web API](docs/web-api.md)
