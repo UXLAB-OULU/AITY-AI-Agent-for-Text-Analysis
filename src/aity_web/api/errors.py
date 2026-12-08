@@ -30,6 +30,8 @@ from aity_web.services.auth_service import (
     RegistrationError,
     UsernameTakenError,
 )
+from aity_web.services.comparison_service import InputNotOkError
+from aity_web.services.synthesis_service import DuplicateDocumentInputError
 from aity_web.services.jobs import (
     ApiKeyInUseError,
     DuplicateJobError,
@@ -246,6 +248,18 @@ async def _missing_api_key(request: Request, exc: MissingApiKeyError) -> JSONRes
     )
 
 
+async def _input_not_ok(request: Request, exc: InputNotOkError) -> JSONResponse:
+    """A comparison or synthesis input is partial or failed; the message names it by label."""
+    return error_response(422, "input_not_ok", str(exc))
+
+
+async def _duplicate_document_input(
+    request: Request, exc: DuplicateDocumentInputError
+) -> JSONResponse:
+    """Two synthesis inputs are analyses of one document; the message names them by label."""
+    return error_response(422, "duplicate_document_input", str(exc))
+
+
 async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
     """Anything else: 500 with a fixed message; only the exception type is logged here."""
     log.error("unhandled %s on %s %s", type(exc).__name__, request.method, request.url.path)
@@ -271,6 +285,8 @@ def install_exception_handlers(app: FastAPI) -> None:
         (UnknownModelError, _unknown_model),
         (ModelNotActiveError, _model_not_active),
         (MissingApiKeyError, _missing_api_key),
+        (InputNotOkError, _input_not_ok),
+        (DuplicateDocumentInputError, _duplicate_document_input),
         (Exception, _unhandled),
     ]
     for exc_class, handler in handlers:

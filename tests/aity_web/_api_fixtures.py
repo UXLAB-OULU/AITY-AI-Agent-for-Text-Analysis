@@ -17,10 +17,12 @@ from aity_web.repositories.memory import InMemoryStore
 from aity_web.services.analysis_service import AnalysisService
 from aity_web.services.apikey_service import ApiKeyService
 from aity_web.services.auth_service import AuthService
+from aity_web.services.comparison_service import ComparisonService
 from aity_web.services.crypto import FernetCipher
 from aity_web.services.document_service import DocumentService
 from aity_web.services.jobs import JobRunner
 from aity_web.services.session_service import SessionService
+from aity_web.services.synthesis_service import SynthesisService
 from aity_web.services.upload_storage import UploadStorage
 
 from _service_fixtures import TEST_BCRYPT_ROUNDS, StepClock
@@ -57,7 +59,8 @@ def make_runtime(
     """A runtime on the in-memory fakes with a fresh master key, JWT secret and upload folder.
 
     `registry` stands in for key checks only; `providers` is the catalogue registry behind
-    GET /providers and the analysis service (the real one by default; it makes no calls);
+    GET /providers and the analysis, comparison and synthesis services (the real one by
+    default; it makes no calls);
     `runner` is the job runner (a fresh one by default); `shim` stands in for the Ollama
     tracking shim of AITY Built-in runs.
     """
@@ -84,6 +87,12 @@ def make_runtime(
         ),
         analysis_service=AnalysisService(
             store.uow_factory, storage, apikeys, registry=providers, runner=runner, shim=shim
+        ),
+        comparison_service=ComparisonService(
+            store.uow_factory, apikeys, registry=providers, runner=runner
+        ),
+        synthesis_service=SynthesisService(
+            store.uow_factory, apikeys, registry=providers, runner=runner
         ),
         job_runner=runner,
     )

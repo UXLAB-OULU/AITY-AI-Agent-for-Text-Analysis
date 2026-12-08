@@ -16,9 +16,11 @@ from aity_web.models import User
 from aity_web.services.analysis_service import AnalysisService
 from aity_web.services.apikey_service import ApiKeyService
 from aity_web.services.auth_service import AuthService
+from aity_web.services.comparison_service import ComparisonService
 from aity_web.services.document_service import DocumentService
 from aity_web.services.jobs import JobRunner
 from aity_web.services.session_service import SessionService
+from aity_web.services.synthesis_service import SynthesisService
 
 
 def get_runtime(request: Request) -> Runtime:
@@ -52,6 +54,16 @@ def get_document_service(request: Request) -> DocumentService:
 def get_analysis_service(request: Request) -> AnalysisService:
     """Return the shared AnalysisService."""
     return get_runtime(request).analysis_service
+
+
+def get_comparison_service(request: Request) -> ComparisonService:
+    """Return the shared ComparisonService."""
+    return get_runtime(request).comparison_service
+
+
+def get_synthesis_service(request: Request) -> SynthesisService:
+    """Return the shared SynthesisService."""
+    return get_runtime(request).synthesis_service
 
 
 def get_job_runner(request: Request) -> JobRunner:
@@ -105,6 +117,8 @@ ApiKeyServiceDep = Annotated[ApiKeyService, Depends(get_apikey_service)]
 SessionServiceDep = Annotated[SessionService, Depends(get_session_service)]
 DocumentServiceDep = Annotated[DocumentService, Depends(get_document_service)]
 AnalysisServiceDep = Annotated[AnalysisService, Depends(get_analysis_service)]
+ComparisonServiceDep = Annotated[ComparisonService, Depends(get_comparison_service)]
+SynthesisServiceDep = Annotated[SynthesisService, Depends(get_synthesis_service)]
 JobRunnerDep = Annotated[JobRunner, Depends(get_job_runner)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
@@ -112,6 +126,7 @@ __all__ = [
     "AnalysisServiceDep",
     "ApiKeyServiceDep",
     "AuthServiceDep",
+    "ComparisonServiceDep",
     "CurrentUser",
     "DocumentServiceDep",
     "JobRunnerDep",
@@ -119,9 +134,11 @@ __all__ = [
     "RuntimeDep",
     "SessionServiceDep",
     "SettingsDep",
+    "SynthesisServiceDep",
     "get_analysis_service",
     "get_apikey_service",
     "get_auth_service",
+    "get_comparison_service",
     "get_current_user",
     "get_document_service",
     "get_job_runner",
@@ -129,5 +146,6 @@ __all__ = [
     "get_runtime",
     "get_session_service",
     "get_settings",
+    "get_synthesis_service",
     "user_from_token",
 ]

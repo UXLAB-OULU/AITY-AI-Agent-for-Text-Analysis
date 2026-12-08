@@ -16,7 +16,7 @@ from aity_web.services.jobs import Job, new_job_id
 
 from _api_fixtures import FakeKeyRegistry, client_for, make_runtime, register
 from _service_fixtures import StepClock
-from test_repository_contract import build_analysis
+from test_repository_contract import build_analysis, build_comparison, build_synthesis
 
 pytestmark = pytest.mark.asyncio
 
@@ -35,6 +35,10 @@ READ_ONLY_GET_PATHS = {
     "/api/v1/documents/{document_id}",
     "/api/v1/documents/{document_id}/analyses",
     "/api/v1/analyses/{analysis_id}",
+    "/api/v1/sessions/{session_id}/comparisons",
+    "/api/v1/comparisons/{comparison_id}",
+    "/api/v1/sessions/{session_id}/syntheses",
+    "/api/v1/syntheses/{synthesis_id}",
     "/api/v1/jobs/{job_id}",
     "/api/v1/sessions/{session_id}/jobs",
 }
@@ -96,13 +100,26 @@ async def test_no_get_route_changes_state():
         )
         assert response.status_code == 201, response.text
         document_id = response.json()["id"]
+        response = await user.post(
+            f"/api/v1/sessions/{session_id}/documents",
+            files={"file": ("more.txt", b"Classical compilers.", "text/plain")},
+        )
+        assert response.status_code == 201, response.text
+        second_id = response.json()["id"]
         token = user.cookies[SESSION_COOKIE]
 
     user_id = _owner(store)
-    async with store.uow_factory() as uow:  # analyses are written by jobs (group D)
+    async with store.uow_factory() as uow:  # results are written by jobs (groups D, E)
         document = await uow.documents.get(user_id=user_id, document_id=UUID(document_id))
+        second = await uow.documents.get(user_id=user_id, document_id=UUID(second_id))
         analysis = build_analysis(document)
+        other = build_analysis(second)
         await uow.analyses.add(user_id=user_id, result=analysis)
+        await uow.analyses.add(user_id=user_id, result=other)
+        comparison = build_comparison(analysis, other)
+        synthesis = build_synthesis([analysis, other])
+        await uow.comparisons.add(user_id=user_id, result=comparison)
+        await uow.syntheses.add(user_id=user_id, result=synthesis)
         await uow.commit()
     jobs = runtime.job_runner.store  # a finished job as a run leaves it (now: the 1-hour sweep keeps it)
     now = datetime.now(timezone.utc)
@@ -118,6 +135,8 @@ async def test_no_get_route_changes_state():
         "session_id": _id_samples(UUID(session_id)),
         "document_id": _id_samples(UUID(document_id)),
         "analysis_id": _id_samples(analysis.analysis_id),
+        "comparison_id": _id_samples(comparison.comparison_id),
+        "synthesis_id": _id_samples(synthesis.synthesis_id),
         "job_id": (str(job.job_id), str(new_job_id()), str(uuid4()), "not-a-uuid"),
     }
     callers = {

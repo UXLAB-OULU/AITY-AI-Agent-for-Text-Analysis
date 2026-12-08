@@ -1,5 +1,5 @@
 """Request and response bodies for the API: errors, health, accounts, keys, sessions, documents,
-providers, analyses and jobs.
+providers, analyses, comparisons, syntheses and jobs.
 """
 
 from __future__ import annotations
@@ -8,18 +8,32 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from aity_web.llm.types import ProviderName, TokenUsage
 from aity_web.models._result_rules import FailureKind
 from aity_web.models._types import Name
-from aity_web.models.analysis_payload import LLMAnalysisPayload
+from aity_web.models.analysis_payload import LLMAnalysisPayload, Topic
 from aity_web.models.analysis_result import AnalysisResult, AnalysisStatus
+from aity_web.models.comparison_payload import LLMComparisonPayload
+from aity_web.models.comparison_result import ComparisonResult
 from aity_web.models.document import Document, SourceType
 from aity_web.models.session import Session, SessionDescription, SessionName
 from aity_web.models.user import User
 from aity_web.models.user_api_key import CloudProviderName
-from aity_web.models.sustainability import EstimateStatus, EstimationSource, SustainabilityMetrics
+from aity_web.models.sustainability import (
+    EstimateStatus,
+    EstimationSource,
+    SustainabilityComparison,
+    SustainabilityMetrics,
+    SustainabilitySum,
+)
+from aity_web.models.synthesis_payload import LLMSynthesisPayload
+from aity_web.models.synthesis_result import (
+    SYNTHESIS_INPUTS_MAX,
+    SYNTHESIS_INPUTS_MIN,
+    SynthesisResult,
+)
 
 _REQUEST = ConfigDict(extra="forbid", frozen=True)
 _RESPONSE = ConfigDict(extra="forbid", frozen=True)
@@ -287,6 +301,162 @@ class AnalysisResultOut(BaseModel):
         )
 
 
+# --- comparisons and syntheses (ADR-010 §4.1, §4.10) ---
+
+
+def _distinct(ids: list[UUID]) -> list[UUID]:
+    """Reject repeated input ids."""
+    if len(set(ids)) != len(ids):
+        raise ValueError("the analysis ids must be distinct")
+    return ids
+
+
+class ComparisonCreate(BaseModel):
+    """Request body to start a comparison: two distinct ok analyses of the path's session (the
+    first is Result A), provider and model.
+    """
+
+    model_config = _REQUEST
+
+    analysis_ids: list[UUID] = Field(min_length=2, max_length=2)
+    provider: ProviderName
+    model: Name
+
+    _check_ids = field_validator("analysis_ids")(_distinct)
+
+
+class SynthesisCreate(BaseModel):
+    """Request body to start a synthesis: 2-5 distinct ok analyses of the path's session, one
+    per document (the order gives the labels 1 to n), provider and model.
+    """
+
+    model_config = _REQUEST
+
+    analysis_ids: list[UUID] = Field(min_length=SYNTHESIS_INPUTS_MIN, max_length=SYNTHESIS_INPUTS_MAX)
+    provider: ProviderName
+    model: Name
+
+    _check_ids = field_validator("analysis_ids")(_distinct)
+
+
+class ResultInputOut(BaseModel):
+    """One input of a comparison or synthesis, read live from the input analysis and its document.
+
+    missing is true only when a raw database delete left a synthesis link behind; the other
+    fields are then empty.
+    """
+
+    model_config = _RESPONSE
+
+    label: str
+    analysis_id: UUID
+    missing: bool
+    document_id: UUID | None
+    document_name: str | None
+    provider: ProviderName | None
+    model: str | None
+    summary: str | None
+    keywords: list[str]
+    topics: list[Topic]
+    energy_kwh: float | None
+    co2e_kg: float | None
+    estimation_source: EstimationSource | None
+    no_estimate: bool
+
+    @classmethod
+    def from_domain(
+        cls, label: str, analysis_id: UUID,
+        analysis: AnalysisResult | None, document: Document | None,
+    ) -> ResultInputOut:
+        """Build the input from its analysis and document, or a missing one."""
+        if analysis is None or document is None:
+            return cls(
+                label=label, analysis_id=analysis_id, missing=True, document_id=None,
+                document_name=None, provider=None, model=None, summary=None, keywords=[],
+                topics=[], energy_kwh=None, co2e_kg=None, estimation_source=None, no_estimate=True,
+            )
+        metrics, payload = analysis.sustainability, analysis.payload
+        return cls(
+            label=label, analysis_id=analysis_id, missing=False, document_id=document.id,
+            document_name=document.original_filename, provider=analysis.provider,
+            model=analysis.model, summary=payload.summary if payload else None,
+            keywords=list(payload.keywords) if payload else [],
+            topics=list(payload.topics) if payload else [],
+            energy_kwh=metrics.energy_kwh, co2e_kg=metrics.co2e_kg,
+            estimation_source=metrics.estimation_source,
+            no_estimate=metrics.estimate_status == "unavailable",
+        )
+
+
+class ComparisonOut(BaseModel):
+    """A comparison as the API returns it, with its two inputs (A, B) read live."""
+
+    model_config = _RESPONSE
+
+    comparison_id: UUID
+    session_id: UUID
+    provider: ProviderName
+    model: str
+    prompt_variant: str
+    status: AnalysisStatus
+    error: str | None
+    failure_kind: FailureKind | None
+    payload: LLMComparisonPayload | None
+    inputs: list[ResultInputOut]
+    same_document: bool
+    sustainability: SustainabilityComparison
+    token_usage: TokenUsage | None
+    created_at: datetime
+    finished_at: datetime
+
+    @classmethod
+    def from_domain(cls, result: ComparisonResult, inputs: list[ResultInputOut]) -> ComparisonOut:
+        """Build the response from a stored comparison and its inputs."""
+        docs = {i.document_id for i in inputs}
+        return cls(
+            comparison_id=result.comparison_id, session_id=result.session_id,
+            provider=result.provider, model=result.model, prompt_variant=result.prompt_variant,
+            status=result.status, error=result.error, failure_kind=result.failure_kind,
+            payload=result.payload, inputs=inputs,
+            same_document=len(docs) == 1 and None not in docs,
+            sustainability=result.sustainability, token_usage=result.token_usage,
+            created_at=result.created_at, finished_at=result.finished_at,
+        )
+
+
+class SynthesisOut(BaseModel):
+    """A synthesis as the API returns it, with its inputs (1 to n) read live."""
+
+    model_config = _RESPONSE
+
+    synthesis_id: UUID
+    session_id: UUID
+    provider: ProviderName
+    model: str
+    prompt_variant: str
+    status: AnalysisStatus
+    error: str | None
+    failure_kind: FailureKind | None
+    payload: LLMSynthesisPayload | None
+    inputs: list[ResultInputOut]
+    sustainability: SustainabilitySum
+    token_usage: TokenUsage | None
+    created_at: datetime
+    finished_at: datetime
+
+    @classmethod
+    def from_domain(cls, result: SynthesisResult, inputs: list[ResultInputOut]) -> SynthesisOut:
+        """Build the response from a stored synthesis and its inputs."""
+        return cls(
+            synthesis_id=result.synthesis_id, session_id=result.session_id,
+            provider=result.provider, model=result.model, prompt_variant=result.prompt_variant,
+            status=result.status, error=result.error, failure_kind=result.failure_kind,
+            payload=result.payload, inputs=inputs, sustainability=result.sustainability,
+            token_usage=result.token_usage, created_at=result.created_at,
+            finished_at=result.finished_at,
+        )
+
+
 # --- jobs (ADR-006) ---
 
 JobKindOut = Literal["analysis", "comparison", "synthesis"]
@@ -331,6 +501,8 @@ __all__ = [
     "ApiKeyCheckOut",
     "ApiKeyIn",
     "ApiKeyOut",
+    "ComparisonCreate",
+    "ComparisonOut",
     "DocumentOut",
     "ErrorDetail",
     "ErrorOut",
@@ -341,9 +513,12 @@ __all__ = [
     "JobStatusOut",
     "ModelOut",
     "ProviderOut",
+    "ResultInputOut",
     "SessionCreate",
     "SessionOut",
     "SessionUpdate",
     "SustainabilityOut",
+    "SynthesisCreate",
+    "SynthesisOut",
     "UserOut",
 ]

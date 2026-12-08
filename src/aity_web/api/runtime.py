@@ -14,10 +14,12 @@ from aity_web.services._common import UowFactory
 from aity_web.services.analysis_service import AnalysisService
 from aity_web.services.apikey_service import ApiKeyService
 from aity_web.services.auth_service import AuthService
+from aity_web.services.comparison_service import ComparisonService
 from aity_web.services.crypto import FernetCipher, load_secrets
 from aity_web.services.document_service import DocumentService
 from aity_web.services.jobs import JobRunner
 from aity_web.services.session_service import SessionService
+from aity_web.services.synthesis_service import SynthesisService
 from aity_web.services.upload_storage import UploadStorage
 
 
@@ -34,6 +36,8 @@ class Runtime:
     session_service: SessionService
     document_service: DocumentService
     analysis_service: AnalysisService
+    comparison_service: ComparisonService
+    synthesis_service: SynthesisService
     job_runner: JobRunner
     engine: AsyncEngine | None = None
 
@@ -61,6 +65,12 @@ def build_runtime(settings: Settings) -> Runtime:
         document_service=DocumentService(uow_factory, storage, jobs=jobs),
         analysis_service=AnalysisService(
             uow_factory, storage, apikey_service, registry=registry, runner=runner
+        ),
+        comparison_service=ComparisonService(
+            uow_factory, apikey_service, registry=registry, runner=runner
+        ),
+        synthesis_service=SynthesisService(
+            uow_factory, apikey_service, registry=registry, runner=runner
         ),
         job_runner=runner,
         engine=engine,
