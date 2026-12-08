@@ -6,8 +6,10 @@ import pytest
 
 from aity_web.llm.catalog import DEFAULT_MODELS_JSON, load_catalog
 from aity_web.llm.prompts import (
+    ACTION_PARAMS,
     DEFAULT_PARAMS,
     PROMPT_VARIANTS,
+    PromptActionError,
     PromptTemplate,
     PromptVariant,
     PromptVariantNotAvailableError,
@@ -16,7 +18,16 @@ from aity_web.llm.prompts import (
     get_prompt_variant,
     render_prompt,
 )
-from aity_web.models import KEYWORDS_MAX, KEYWORDS_MIN, TOPICS_MAX, TOPICS_MIN
+from aity_web.models import (
+    COMPARISON_KEYWORDS_MAX,
+    COMPARISON_TOPICS_MAX,
+    KEYWORDS_MAX,
+    KEYWORDS_MIN,
+    SYNTHESIS_KEYWORDS_MAX,
+    SYNTHESIS_TOPICS_MAX,
+    TOPICS_MAX,
+    TOPICS_MIN,
+)
 from aity_web.models.llm_config import DEFAULT_PROMPT_VARIANT
 
 # Prompt variant names are immutable (decided 2026-11-19). If one of these
@@ -24,6 +35,8 @@ from aity_web.models.llm_config import DEFAULT_PROMPT_VARIANT
 # new name (e.g. default_analysis_v2) with its own entry here.
 PINNED_FINGERPRINTS = {
     "default_analysis": "846c3f6fef5e8a63c231d23e109edf172327f5e3f726ab0fb117e46095ff76a0",
+    "default_comparison": "cf6de21f42883ce2403ce76f9f49f1aaab97d73012d1a2c36804a86e5b803267",
+    "default_synthesis": "34e89975baa7dea1833efa5e19e3eaef73b3460a3a4cf3a3af0556a47104574b",
     "extraction_v1": "ec12705bca58a706c38f4f5b7b404b66770705cb479a1089b1c1ce718e838f06",
     "qa_v1": "0af194e77eaa8193ca46793fe7fd557391d7421255960a07d20343832fdb0e10",
 }
@@ -38,7 +51,17 @@ def test_llm_config_default_variant_exists_and_is_available():
 
 
 def test_available_variants_exclude_placeholders():
-    assert [v.name for v in available_variants()] == ["default_analysis"]
+    assert [v.name for v in available_variants()] == [
+        "default_analysis", "default_comparison", "default_synthesis"]
+
+
+@pytest.mark.parametrize("action, name", [
+    ("analysis", "default_analysis"),
+    ("comparison", "default_comparison"),
+    ("synthesis", "default_synthesis"),
+])
+def test_available_variants_by_action(action, name):
+    assert [v.name for v in available_variants(action)] == [name]
 
 
 def test_unknown_variant():
@@ -133,6 +156,8 @@ def test_empty_document_is_rejected():
         ("s $unknown", "$document", "unknown template parameters"),
         ("s $document", "$document", "user template"),
         ("s", "no document here", "must contain"),
+        ("s", "$document and $inputs", "exactly one"),
+        ("s $inputs", "$inputs", "user template"),
         ("costs $", "$document", "invalid"),
     ],
 )
@@ -170,3 +195,73 @@ def test_every_catalogue_profile_renders():
     }
     for profile in profiles:
         render_prompt("default_analysis", "x", profile=profile)
+
+
+# --- actions (ADR-010 §4.2) ---
+
+INPUTS = '{"same_document": false, "results": []}'
+
+
+@pytest.mark.parametrize("name, action", [
+    ("default_analysis", "comparison"),
+    ("default_comparison", "analysis"),
+    ("default_comparison", "synthesis"),
+    ("default_synthesis", "comparison"),
+])
+def test_render_refuses_a_variant_of_another_action(name, action):
+    with pytest.raises(PromptActionError, match="prompt"):
+        render_prompt(name, INPUTS, action=action)
+
+
+def test_action_params_match_payload_limits():
+    assert ACTION_PARAMS["analysis"] is DEFAULT_PARAMS
+    assert dict(ACTION_PARAMS["comparison"]) == {
+        "max_summary_words": 200, "keywords_max": COMPARISON_KEYWORDS_MAX,
+        "topics_max": COMPARISON_TOPICS_MAX}
+    assert dict(ACTION_PARAMS["synthesis"]) == {
+        "max_summary_words": 250, "keywords_max": SYNTHESIS_KEYWORDS_MAX,
+        "topics_max": SYNTHESIS_TOPICS_MAX}
+
+
+@pytest.mark.parametrize("name, action, words", [
+    ("default_comparison", "comparison", 200),
+    ("default_synthesis", "synthesis", 250),
+])
+@pytest.mark.parametrize("profile", ["standard", "small"])
+def test_multi_input_variants_render_inputs(name, action, words, profile):
+    prompt = render_prompt(name, INPUTS, action=action, profile=profile)
+    assert prompt.variant == name and prompt.profile == profile
+    assert "$" not in prompt.system_prompt
+    assert f"under {words} words" in prompt.system_prompt
+    assert "at most 10" in prompt.system_prompt and "at most 6" in prompt.system_prompt
+    (message,) = prompt.messages
+    assert f"<inputs>\n{INPUTS}\n</inputs>" in message["content"]
+    assert INPUTS not in prompt.system_prompt
+
+
+def test_multi_input_params_reject_analysis_only_names():
+    with pytest.raises(ValueError, match="unknown prompt parameters"):
+        render_prompt("default_comparison", INPUTS, action="comparison", keywords_min=3)
+
+
+def test_empty_inputs_are_rejected():
+    with pytest.raises(ValueError, match="inputs is empty"):
+        render_prompt("default_synthesis", " ", action="synthesis")
+
+
+@pytest.mark.parametrize("action, template, match", [
+    ("analysis", PromptTemplate(system="s", user="$inputs"), "must contain \\$document"),
+    ("comparison", PromptTemplate(system="s", user="$document"), "must contain \\$inputs"),
+    ("comparison", PromptTemplate(system="$keywords_min", user="$inputs"), "not used by comparison"),
+    ("synthesis", PromptTemplate(system="$topics_min", user="$inputs"), "not used by synthesis"),
+])
+def test_templates_must_fit_the_action(action, template, match):
+    with pytest.raises(ValueError, match=match):
+        PromptVariant(name="x_v1", description="d", template=template, action=action)
+
+
+def test_action_is_not_part_of_the_fingerprint():
+    tpl = PromptTemplate(system="s", user="$inputs")
+    a = PromptVariant(name="x_v1", description="d", template=tpl, action="comparison")
+    b = PromptVariant(name="x_v1", description="d", template=tpl, action="synthesis")
+    assert a.fingerprint() == b.fingerprint()

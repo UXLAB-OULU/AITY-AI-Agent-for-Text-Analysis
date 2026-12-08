@@ -7,8 +7,11 @@ from types import MappingProxyType
 
 from aity_web.llm.catalog import PromptProfile
 from aity_web.llm.prompts.base import (
+    ACTION_PARAMS,
     ALLOWED_PARAMS,
     DEFAULT_PARAMS,
+    PromptAction,
+    PromptActionError,
     PromptTemplate,
     PromptVariant,
     PromptVariantNotAvailableError,
@@ -16,11 +19,13 @@ from aity_web.llm.prompts.base import (
     UnknownPromptVariantError,
 )
 from aity_web.llm.prompts.default_analysis import DEFAULT_ANALYSIS
+from aity_web.llm.prompts.default_comparison import DEFAULT_COMPARISON
+from aity_web.llm.prompts.default_synthesis import DEFAULT_SYNTHESIS
 from aity_web.llm.prompts.placeholders import EXTRACTION_V1, QA_V1
 from aity_web.llm.prompts.retry import RETRY_SUFFIX, with_retry_suffix
 
 PROMPT_VARIANTS: Mapping[str, PromptVariant] = MappingProxyType(
-    {v.name: v for v in (DEFAULT_ANALYSIS, EXTRACTION_V1, QA_V1)}
+    {v.name: v for v in (DEFAULT_ANALYSIS, DEFAULT_COMPARISON, DEFAULT_SYNTHESIS, EXTRACTION_V1, QA_V1)}
 )
 
 
@@ -34,23 +39,39 @@ def get_prompt_variant(name: str) -> PromptVariant:
         ) from None
 
 
-def available_variants() -> tuple[PromptVariant, ...]:
-    """Variants a session can use (placeholders excluded)."""
-    return tuple(v for v in PROMPT_VARIANTS.values() if v.available)
+def available_variants(action: PromptAction | None = None) -> tuple[PromptVariant, ...]:
+    """Variants a session can use (placeholders excluded), optionally of one action only."""
+    return tuple(
+        v for v in PROMPT_VARIANTS.values()
+        if v.available and (action is None or v.action == action)
+    )
 
 
 def render_prompt(
-    name: str, document: str, *, profile: PromptProfile = "standard", **params: int
+    name: str,
+    content: str,
+    *,
+    action: PromptAction = "analysis",
+    profile: PromptProfile = "standard",
+    **params: int,
 ) -> RenderedPrompt:
-    """Render a prompt variant for a document."""
-    return get_prompt_variant(name).render(document, profile=profile, **params)
+    """Render a prompt variant of the expected action; PromptActionError for another action."""
+    variant = get_prompt_variant(name)
+    if variant.action != action:
+        raise PromptActionError(
+            f"prompt variant {name!r} is a {variant.action} prompt, not a {action} prompt"
+        )
+    return variant.render(content, profile=profile, **params)
 
 
 __all__ = [
+    "ACTION_PARAMS",
     "ALLOWED_PARAMS",
     "DEFAULT_PARAMS",
     "PROMPT_VARIANTS",
     "RETRY_SUFFIX",
+    "PromptAction",
+    "PromptActionError",
     "PromptTemplate",
     "PromptVariant",
     "PromptVariantNotAvailableError",
