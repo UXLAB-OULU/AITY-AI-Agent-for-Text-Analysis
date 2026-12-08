@@ -17,10 +17,9 @@ from uuid import UUID, uuid4
 import httpx
 from pydantic import ValidationError
 
-from aity_web.llm.errors import ProviderError
 from aity_web.llm.providers.base import FinishReason, ProviderResponse
-from aity_web.llm.prompts import RenderedPrompt, render_prompt, with_retry_suffix
-from aity_web.llm.registry import LLMProviderRegistry, ModelHandle, build_default_registry
+from aity_web.llm.prompts import render_prompt, with_retry_suffix
+from aity_web.llm.registry import LLMProviderRegistry, build_default_registry
 from aity_web.llm.types import TokenUsage
 from aity_web.models.analysis_payload import (
     LLMAnalysisPayload,
@@ -35,6 +34,7 @@ from aity_web.models.llm_config import DEFAULT_PROMPT_VARIANT, LLMConfig
 from aity_web.models.sustainability import SustainabilityMetrics
 from aity_web.repositories.base import ConflictError, NotFoundError
 from aity_web.services._common import Clock, UowFactory, utc_now
+from aity_web.services._llm_call import RAW_LOG_CHARS, call_error_text, call_model, response_failure
 from aity_web.services.apikey_service import ApiKeyService, StoredKeyUnreadableError
 from aity_web.services.cache_key import CACHE_KEY_VERSION, clean_text, content_hash, text_sha256
 from aity_web.services.jobs import (
@@ -55,9 +55,6 @@ AnalysisStatus = Literal["ok", "partial", "failed"]
 
 ANALYSIS_PROMPT_VARIANT = DEFAULT_PROMPT_VARIANT
 """Prompt variant used for analyses, set by the operator."""
-
-_RAW_LOG_CHARS = 2000
-
 
 class MissingApiKeyError(ValueError):
     """A BYOK provider was called without an API key."""
@@ -128,7 +125,10 @@ async def analyze(
     else:
         api_key = None  # AITY Built-in never receives a key
 
-    prompt = render_prompt(config.prompt_variant, text, profile=handle.prompt_profile)
+    prompt = render_prompt(
+        config.prompt_variant, text, action="analysis", profile=handle.prompt_profile
+    )
+    schema = llm_analysis_payload_schema()
     if retry:
         prompt = with_retry_suffix(prompt)
     init_ecologits()  # the app calls it at startup; kept for callers outside the app (no-op after the first)
@@ -142,12 +142,12 @@ async def analyze(
             track_id = await active_shim.start()
             try:
                 with wall_clock() as timer:
-                    resp, call_error = await _call(handle, api_key, prompt)
+                    resp, call_error = await call_model(handle, api_key, prompt, schema)
             finally:
                 track = await active_shim.stop(track_id, handle.model)
     else:
         with wall_clock() as timer:
-            resp, call_error = await _call(handle, api_key, prompt)
+            resp, call_error = await call_model(handle, api_key, prompt, schema)
 
     metrics = collect(config.provider, resp, timer.seconds or 0.0, ollama_track_result=track)
     base = dict(
@@ -160,13 +160,13 @@ async def analyze(
 
     if call_error is not None:
         return AnalysisOutcome(
-            status="failed", error=_call_error_text(call_error), failure_kind="other", **base
+            status="failed", error=call_error_text(call_error), failure_kind="other", **base
         )
 
     assert resp is not None
     base.update(finish_reason=resp.finish_reason, usage=resp.usage)
 
-    failure = _response_failure(resp)
+    failure = response_failure(resp)
     if failure:
         error, kind = failure
         return AnalysisOutcome(status="failed", error=error, failure_kind=kind, **base)
@@ -176,7 +176,7 @@ async def analyze(
     except ValidationError as exc:
         log.warning(
             "%s/%s: output does not validate as LLMAnalysisPayload (%d errors): %s",
-            config.provider, handle.model, exc.error_count(), resp.text[:_RAW_LOG_CHARS],
+            config.provider, handle.model, exc.error_count(), resp.text[:RAW_LOG_CHARS],
         )
         return AnalysisOutcome(
             status="failed",
@@ -192,42 +192,6 @@ async def analyze(
 
 
 # --- helpers ---
-
-
-async def _call(
-    handle: ModelHandle, api_key: str | None, prompt: RenderedPrompt
-) -> tuple[ProviderResponse | None, Exception | None]:
-    """Run the adapter and return its response or its exception instead of raising."""
-    try:
-        resp = await handle.complete(
-            api_key=api_key,
-            messages=list(prompt.messages),
-            system_prompt=prompt.system_prompt,
-            response_schema=llm_analysis_payload_schema(),
-        )
-        return resp, None
-    except Exception as exc:  # ProviderError from ModelHandle, or an unexpected error
-        log.warning("%s/%s: provider call failed: %s", handle.provider, handle.model, exc, exc_info=True)
-        return None, exc
-
-
-def _call_error_text(exc: Exception) -> str:
-    """Return a sanitised error text for a failed provider call."""
-    if isinstance(exc, ProviderError):
-        return exc.user_message
-    return f"provider call failed ({type(exc).__name__})"
-
-
-def _response_failure(resp: ProviderResponse) -> tuple[str, FailureKind] | None:
-    """Return why a response cannot yield a payload and its failure kind, or None if it can."""
-    if resp.finish_reason == "length":
-        return "output hit the token limit", "length"
-    if resp.finish_reason == "content_filter":
-        return "the provider blocked the request or the output", "other"
-    if resp.structured is None:
-        log.warning("unparseable model output (%d chars): %s", len(resp.text), resp.text[:_RAW_LOG_CHARS])
-        return "output was not valid JSON", "invalid_json"
-    return None
 
 
 @asynccontextmanager
