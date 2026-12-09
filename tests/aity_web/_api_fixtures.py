@@ -11,6 +11,7 @@ import httpx
 from cryptography.fernet import Fernet
 from fastapi import FastAPI
 
+from aity_web.api.readiness import Readiness
 from aity_web.api.runtime import Runtime
 from aity_web.llm.registry import LLMProviderRegistry, build_default_registry
 from aity_web.repositories.memory import InMemoryStore
@@ -32,6 +33,7 @@ PASSWORD = "correct horse battery"
 
 # one folder for the whole run, removed at exit; each runtime gets its own sub-folder
 _UPLOADS = tempfile.TemporaryDirectory(prefix="aity-api-tests-")
+_ALL_READY = object()  # make_runtime() default: readiness checks that all pass
 
 
 class FakeKeyRegistry:
@@ -55,6 +57,7 @@ def make_runtime(
     providers: LLMProviderRegistry | None = None,
     runner: JobRunner | None = None,
     shim=None,
+    readiness: Readiness | None | object = _ALL_READY,
 ) -> Runtime:
     """A runtime on the in-memory fakes with a fresh master key, JWT secret and upload folder.
 
@@ -62,7 +65,8 @@ def make_runtime(
     GET /providers and the analysis, comparison and synthesis services (the real one by
     default; it makes no calls);
     `runner` is the job runner (a fresh one by default); `shim` stands in for the Ollama
-    tracking shim of AITY Built-in runs.
+    tracking shim of AITY Built-in runs; `readiness` the /health/ready checks (all passing
+    by default, None for a runtime without checks).
     """
     store = store or InMemoryStore(clock=StepClock())
     storage = UploadStorage(uploads_dir or Path(_UPLOADS.name) / uuid4().hex)
@@ -95,7 +99,19 @@ def make_runtime(
             store.uow_factory, apikeys, registry=providers, runner=runner
         ),
         job_runner=runner,
+        readiness=_passing_readiness() if readiness is _ALL_READY else readiness,  # type: ignore[arg-type]
     )
+
+
+def _passing_readiness() -> Readiness:
+    """Readiness checks that all pass without a database, Ollama or disk."""
+    async def ok() -> None:
+        return None
+
+    async def models() -> set[str]:
+        return {"qwen3.5:4b"}
+
+    return Readiness(database=ok, uploads_dir=ok, ollama_models=models, pinned_model="qwen3.5:4b")
 
 
 def client_for(app: FastAPI, *, raise_app_exceptions: bool = True) -> httpx.AsyncClient:

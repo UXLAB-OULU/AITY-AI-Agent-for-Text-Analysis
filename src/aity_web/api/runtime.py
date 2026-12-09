@@ -1,4 +1,5 @@
-"""Objects built once at startup: secrets, cipher, database engine, storage, job runner and services."""
+"""Objects built once at startup: secrets, cipher, database engine, storage, job runner,
+services and readiness checks."""
 
 from __future__ import annotations
 
@@ -6,6 +7,7 @@ from dataclasses import dataclass, field
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from aity_web.api.readiness import Readiness, build_readiness
 from aity_web.api.settings import Settings
 from aity_web.db.engine import make_engine, make_session_factory
 from aity_web.db.uow import make_uow_factory
@@ -40,6 +42,7 @@ class Runtime:
     synthesis_service: SynthesisService
     job_runner: JobRunner
     engine: AsyncEngine | None = None
+    readiness: Readiness | None = None  # None: /health/ready answers 503
 
 
 def build_runtime(settings: Settings) -> Runtime:
@@ -74,6 +77,7 @@ def build_runtime(settings: Settings) -> Runtime:
         ),
         job_runner=runner,
         engine=engine,
+        readiness=build_readiness(engine=engine, uploads_root=storage.root, registry=registry),
     )
 
 

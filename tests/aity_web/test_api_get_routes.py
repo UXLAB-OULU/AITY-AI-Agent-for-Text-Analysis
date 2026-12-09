@@ -24,6 +24,7 @@ pytestmark = pytest.mark.asyncio
 #: checked to change no state, added here, and given sample values in PATH_SAMPLES.
 READ_ONLY_GET_PATHS = {
     "/api/v1/health",
+    "/api/v1/health/ready",  # the uploads probe removes its file again
     "/api/v1/auth/me",
     "/api/v1/apikeys",
     "/api/v1/apikeys/{provider}",
