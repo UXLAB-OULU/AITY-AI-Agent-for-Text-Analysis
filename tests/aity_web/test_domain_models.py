@@ -123,6 +123,8 @@ def document(**kw):
 def test_document_valid():
     d = document()
     assert d.source_type == "pdf"
+    assert d.word_count is None                     # uploads before W6
+    assert document(word_count=180).word_count == 180
     frozen_check(d, "text_path", "x.txt")
 
 
@@ -148,7 +150,7 @@ def test_document_rejects_unsafe_or_foreign_path(path):
 @pytest.mark.parametrize(
     "kw",
     [{"source_type": "doc"}, {"text_sha256": "A" * 64}, {"text_sha256": "a" * 63},
-     {"char_count": 0}, {"original_filename": "x" * 256}, {"original_filename": " "}],
+     {"char_count": 0}, {"word_count": 0}, {"word_count": -1}, {"original_filename": "x" * 256}, {"original_filename": " "}],
 )
 def test_document_rejects_invalid(kw):
     with pytest.raises(ValidationError):
@@ -260,6 +262,9 @@ def test_failed_row_may_keep_usage():
         {"cache_hit": True},                                       # API-only field
         {"served_from_analysis_id": uuid4()},                      # removed: no analysis cache in v1
         {"payload": {**PAYLOAD, "notes": "x"}},                    # strict payload
+        {"used_words": 0},                                         # ADR-007: at least one word
+        {"truncated": True, "truncation_warning": "cut"},          # truncated needs used_words
+        {"truncated": True, "used_words": 10},                     # ... and the warning
     ],
 )
 def test_result_rejects_inconsistent_rows(kw):
@@ -268,5 +273,10 @@ def test_result_rejects_inconsistent_rows(kw):
 
 
 def test_truncated_row():
-    r = result(truncated=True, truncation_warning="input cut at 16384 tokens")
-    assert r.truncated
+    r = result(truncated=True, truncation_warning="input cut at 16384 tokens", used_words=5000)
+    assert r.truncated and r.used_words == 5000
+
+
+def test_used_words_is_optional_for_rows_from_before_w6():
+    assert result().used_words is None
+    assert result(used_words=12).used_words == 12

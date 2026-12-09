@@ -116,6 +116,7 @@ documents = Table(
     Column("text_path", Text, nullable=False),
     Column("text_sha256", String(64), nullable=False),
     Column("char_count", Integer, nullable=False),
+    Column("word_count", Integer, nullable=True),  # NULL for uploads before W6 (migration 0004)
     Column("uploaded_at", _tz(), nullable=False),
     ForeignKeyConstraint(
         ["session_id", "user_id"], ["sessions.id", "sessions.user_id"],
@@ -126,6 +127,7 @@ documents = Table(
     CheckConstraint(_in("source_type", ("pdf", "docx", "txt")), name="ck_documents_source_type"),
     CheckConstraint("text_sha256 ~ '^[0-9a-f]{64}$'", name="ck_documents_text_sha256"),
     CheckConstraint("char_count >= 1", name="ck_documents_char_count"),
+    CheckConstraint("word_count >= 1", name="ck_documents_word_count"),
 )
 Index(
     "ix_documents_user_session_uploaded",
@@ -156,7 +158,8 @@ analysis_results = Table(
     # cache key: stored, never looked up in v1 (no analysis cache)
     Column("content_hash", String(64), nullable=False),
     Column("cache_key_version", Integer, nullable=False),
-    # input handling (ADR-007)
+    # input handling (ADR-007); used_words NULL on rows from before W6 (migration 0004)
+    Column("used_words", Integer, nullable=True),
     Column("truncated", Boolean, nullable=False),
     Column("truncation_warning", Text, nullable=True),
     # audit
@@ -179,6 +182,10 @@ analysis_results = Table(
     CheckConstraint("cache_key_version >= 1", name="ck_analysis_results_cache_key_version"),
     CheckConstraint(
         "truncated = (truncation_warning IS NOT NULL)", name="ck_analysis_results_truncation"
+    ),
+    CheckConstraint("used_words >= 1", name="ck_analysis_results_used_words"),
+    CheckConstraint(
+        "NOT truncated OR used_words IS NOT NULL", name="ck_analysis_results_truncated_used_words"
     ),
 )
 # session feed

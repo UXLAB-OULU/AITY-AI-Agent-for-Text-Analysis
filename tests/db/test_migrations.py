@@ -9,6 +9,8 @@
 * the database itself refuses rows that break ownership or the result row
   rules, even if a repository check were ever skipped;
 * 0003 classifies existing failed analyses as "other" and steps down cleanly.
+* 0004 adds documents.word_count and analysis_results.used_words (NULL on old rows) with
+  their CHECKs, and steps down cleanly.
 
 Every test leaves the database at head, so the contract suite can follow.
 """
@@ -43,7 +45,7 @@ APP_TABLES = {
     "users", "sessions", "documents", "analysis_results", "user_api_keys",
     "comparisons", "syntheses", "synthesis_inputs",
 }
-HEAD = "0003"
+HEAD = "0004"
 T0 = datetime(2026, 11, 25, 10, 0, tzinfo=timezone.utc)
 
 
@@ -91,7 +93,7 @@ def at_head(db_url):
 def test_single_linear_history():
     script = ScriptDirectory.from_config(alembic_config())
     assert script.get_heads() == [HEAD]
-    assert [r.revision for r in script.walk_revisions()] == ["0003", "0002", "0001"]
+    assert [r.revision for r in script.walk_revisions()] == ["0004", "0003", "0002", "0001"]
 
 
 def test_upgrade_downgrade_upgrade(at_head):
@@ -284,7 +286,7 @@ def test_0003_classifies_old_failed_rows_and_steps_down(at_head):
         await conn.commit()
 
     _run(seed, url)
-    upgrade(url)
+    upgrade(url, "0003")
     assert _current(url) == "0003"
     assert "served_from_analysis_id" not in _columns(url, "analysis_results")
     assert "ix_analysis_results_cache_lookup" not in _indexes(url, "analysis_results")
@@ -414,6 +416,100 @@ def test_results_cascade_with_their_analyses(at_head):
         for table in ("comparisons", "syntheses", "synthesis_inputs"):
             left = (await conn.execute(text(f"SELECT count(*) FROM {table}"))).scalar_one()
             assert left == 0, table
+        await conn.execute(text("TRUNCATE users CASCADE"))
+        await conn.commit()
+
+    _run(go, url)
+
+
+# --- 0004: word counts for truncation (ADR-007) ---------------------------------------------
+
+
+def _constraints(url, table) -> set[str]:
+    async def go(conn):
+        return {c["name"] for c in await conn.run_sync(
+            lambda c: inspect(c).get_check_constraints(table))}
+
+    return _run(go, url)
+
+
+def test_0004_keeps_old_rows_null_and_steps_down(at_head):
+    """Rows from before 0004 keep word_count / used_words NULL; stepping down drops both
+    columns and their CHECKs."""
+    url = at_head
+    downgrade(url, "0003")
+    alice, sid, did = uuid4(), uuid4(), uuid4()
+    row = _analysis_row(alice, sid, did)
+
+    async def seed(conn):
+        await conn.execute(text("TRUNCATE users CASCADE"))
+        for stmt, values in _seed_owner(alice, sid, did):
+            await conn.execute(stmt.values(**values))
+        await conn.execute(text(
+            "INSERT INTO analysis_results (analysis_id, schema_version, session_id, document_id, "
+            "user_id, provider, model, prompt_variant, payload, token_usage, sustainability, "
+            "content_hash, cache_key_version, truncated, status, created_at, finished_at) "
+            "VALUES (:id, 1, :sid, :did, :uid, 'gemini', 'm', 'default_analysis', "
+            "CAST('{}' AS JSONB), CAST('{}' AS JSONB), CAST('{}' AS JSONB), :hash, 1, false, "
+            "'ok', :t, :t)"),
+            {"id": row["analysis_id"], "sid": sid, "did": did, "uid": alice,
+             "hash": "b" * 64, "t": T0})
+        await conn.commit()
+
+    _run(seed, url)
+    upgrade(url)
+    assert _current(url) == "0004"
+
+    async def counts(conn):
+        doc = (await conn.execute(text("SELECT word_count FROM documents"))).scalar_one()
+        used = (await conn.execute(text("SELECT used_words FROM analysis_results"))).scalar_one()
+        return doc, used
+
+    assert _run(counts, url) == (None, None)
+    assert {"ck_analysis_results_used_words", "ck_analysis_results_truncated_used_words"} <= \
+        _constraints(url, "analysis_results")
+    assert "ck_documents_word_count" in _constraints(url, "documents")
+
+    downgrade(url, "0003")
+    assert "word_count" not in _columns(url, "documents")
+    assert "used_words" not in _columns(url, "analysis_results")
+    upgrade(url)
+    assert _diff(url) == []
+
+    async def clean(conn):
+        await conn.execute(text("TRUNCATE users CASCADE"))
+        await conn.commit()
+
+    _run(clean, url)
+
+
+def test_database_refuses_bad_word_counts(at_head):
+    """word_count and used_words are at least 1; a truncated row records used_words."""
+    url = at_head
+    upgrade(url)
+    alice, sid, did = uuid4(), uuid4(), uuid4()
+    cut = {"truncated": True, "truncation_warning": "w"}
+
+    async def go(conn):
+        await conn.execute(text("TRUNCATE users CASCADE"))
+        for stmt, values in _seed_owner(alice, sid, did):
+            await conn.execute(stmt.values(**values))
+        await conn.commit()
+        await conn.execute(insert(analysis_results).values(
+            **_analysis_row(alice, sid, did, used_words=5000, **cut)))
+        await conn.commit()
+        for table, values, name in [
+            (analysis_results, _analysis_row(alice, sid, did, used_words=0),
+             "ck_analysis_results_used_words"),
+            (analysis_results, _analysis_row(alice, sid, did, **cut),
+             "ck_analysis_results_truncated_used_words"),
+        ]:
+            with pytest.raises(IntegrityError, match=name):
+                await conn.execute(insert(table).values(**values))
+            await conn.rollback()
+        with pytest.raises(IntegrityError, match="ck_documents_word_count"):
+            await conn.execute(text("UPDATE documents SET word_count = 0"))
+        await conn.rollback()
         await conn.execute(text("TRUNCATE users CASCADE"))
         await conn.commit()
 

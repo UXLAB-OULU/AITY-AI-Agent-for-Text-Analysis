@@ -81,7 +81,13 @@ def test_session_out_hides_the_owner():
 
 def test_document_out_hides_paths_and_hashes():
     out = DocumentOut.from_domain(_doc()).model_dump()
-    assert set(out) == {"id", "session_id", "original_filename", "source_type", "char_count", "uploaded_at"}
+    assert set(out) == {"id", "session_id", "original_filename", "source_type", "char_count",
+                        "word_count", "uploaded_at"}
+
+
+def test_document_out_word_count_is_none_for_uploads_before_w6():
+    assert DocumentOut.from_domain(_doc()).word_count is None
+    assert DocumentOut.from_domain(_doc().model_copy(update={"word_count": 180})).word_count == 180
 
 
 # --- analyses ---

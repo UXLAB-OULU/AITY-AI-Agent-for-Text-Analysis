@@ -471,6 +471,18 @@ async def test_document_add_get_list(world):
         assert [d.id for d in await uow.documents.list_for_session(user_id=alice, session_id=sid)] == [doc.id, later.id]
 
 
+async def test_document_word_count_round_trip(world):
+    """word_count is stored as given; None (uploads before W6) stays None."""
+    be, alice, _, sid, doc, _ = world
+    counted = build_document(alice, sid).model_copy(update={"word_count": 4727})
+    async with be.uow() as uow:
+        await uow.documents.add(user_id=alice, document=counted)
+        await uow.commit()
+    async with be.uow() as uow:
+        assert (await uow.documents.get(user_id=alice, document_id=counted.id)).word_count == 4727
+        assert (await uow.documents.get(user_id=alice, document_id=doc.id)).word_count is None
+
+
 async def test_document_count_by_session(world):
     be, alice, bob, sid, doc, _ = world
     await make_document(be, alice, sid, uploaded_at=T0 + timedelta(minutes=5))
@@ -528,6 +540,25 @@ async def test_analysis_get_and_lists_newest_first(world):
         expected = [failed.analysis_id, newer.analysis_id, res.analysis_id]
         assert [a.analysis_id for a in await uow.analyses.list_for_document(user_id=alice, document_id=doc.id)] == expected
         assert [a.analysis_id for a in await uow.analyses.list_for_session(user_id=alice, session_id=sid)] == expected
+
+
+async def test_analysis_used_words_and_truncation_round_trip(world):
+    """ADR-007: used_words and the truncation fields come back as stored; None (rows from
+    before W6) stays None, and a retry's replace() writes them."""
+    be, alice, _, _, doc, res = world
+    warning = "Only the first 5,000 of 7,240 words were analysed; ..."
+    cut = await make_analysis(be, doc, created_at=T0 + timedelta(hours=1), used_words=5000,
+                              truncated=True, truncation_warning=warning)
+    whole = await make_analysis(be, doc, created_at=T0 + timedelta(hours=2), used_words=12)
+    async with be.uow() as uow:
+        assert await uow.analyses.get(user_id=alice, analysis_id=cut.analysis_id) == cut
+        assert await uow.analyses.get(user_id=alice, analysis_id=whole.analysis_id) == whole
+        assert (await uow.analyses.get(user_id=alice, analysis_id=res.analysis_id)).used_words is None
+        new = res.model_copy(update={"used_words": 40, "truncated": True, "truncation_warning": "w"})
+        await uow.analyses.replace(user_id=alice, result=new)
+        await uow.commit()
+    async with be.uow() as uow:
+        assert await uow.analyses.get(user_id=alice, analysis_id=res.analysis_id) == new
 
 
 async def test_analysis_add_checks(world):

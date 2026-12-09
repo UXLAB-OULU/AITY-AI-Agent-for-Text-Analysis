@@ -57,6 +57,7 @@ async def test_get_and_lists_newest_first(world):
         assert body["analysis_id"] == str(world.ok.analysis_id)
         assert body["status"] == "ok" and body["payload"]["summary"] == "A short summary."
         assert "user_id" not in body and "content_hash" not in body and "cache_hit" not in body
+        assert (body["used_words"], body["truncated"], body["truncation_warning"]) == (None, False, None)
 
         expected = [str(world.failed.analysis_id), str(world.ok.analysis_id)]
         for url in (f"/api/v1/sessions/{world.sid}/analyses", f"/api/v1/documents/{world.did}/analyses"):
@@ -64,6 +65,21 @@ async def test_get_and_lists_newest_first(world):
             assert [a["analysis_id"] for a in listed] == expected
         assert listed[0]["status"] == "failed" and listed[0]["payload"] is None
         assert listed[0]["error"] == "The provider did not answer in time."
+
+
+async def test_truncated_row_shows_its_words_and_warning(world):
+    """ADR-007: the UI shows truncation_warning; used_words is the number of words sent."""
+    async with client_for(world.app) as alice, client_for(world.app) as bob:
+        await world.setup(alice, bob)
+        async with world.store.uow_factory() as uow:
+            doc = await uow.documents.get(user_id=world.alice_id, document_id=UUID(world.did))
+            cut = build_analysis(doc, created_at=T0.replace(hour=12), used_words=5000,
+                                 truncated=True, truncation_warning="Only the first 5,000 ...")
+            await uow.analyses.add(user_id=world.alice_id, result=cut)
+            await uow.commit()
+        body = (await alice.get(f"/api/v1/analyses/{cut.analysis_id}")).json()
+        assert body["used_words"] == 5000 and body["truncated"] is True
+        assert body["truncation_warning"] == "Only the first 5,000 ..."
 
 
 async def test_delete_one(world):

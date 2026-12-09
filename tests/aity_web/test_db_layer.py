@@ -208,7 +208,8 @@ def _result(**kw) -> AnalysisResult:
     {},
     {"status": "failed", "payload": None, "token_usage": None, "error": "TimeoutError",
      "failure_kind": "other"},
-    {"truncated": True, "truncation_warning": "cut at 16k tokens"},
+    {"truncated": True, "truncation_warning": "cut at 16k tokens", "used_words": 5000},
+    {"used_words": 42},
 ])
 def test_analysis_row_round_trip(kw):
     result = _result(**kw)

@@ -9,7 +9,7 @@ from pathlib import PureWindowsPath
 from typing import get_args
 
 from aity_web.models.document import SourceType
-from aity_web.services.cache_key import clean_text, text_sha256
+from aity_web.services.cache_key import clean_text
 
 log = logging.getLogger(__name__)
 
@@ -52,12 +52,10 @@ class EmptyDocumentError(DocumentRejectedError):
 
 @dataclass(frozen=True, repr=False)
 class ExtractedText:
-    """Extracted text of an upload: the bytes to store, the cleaned text and its hash."""
+    """Extracted text of an upload after clean_text(); the upload service builds the stored text from it."""
 
     source_type: SourceType
-    stored_bytes: bytes
     cleaned: str
-    text_sha256: str
 
     @property
     def char_count(self) -> int:
@@ -86,13 +84,10 @@ def extract(filename: str, data: bytes) -> ExtractedText:
     source_type = source_type_for(filename)
     if source_type == "pdf":
         raw = _pdf_text(data)
-        stored = raw.encode("utf-8")
     elif source_type == "docx":
         raw = _docx_text(data)
-        stored = raw.encode("utf-8")
     else:
         raw = decode_txt(data)
-        stored = bytes(data)
 
     cleaned = clean_text(raw)
     if not cleaned:
@@ -102,12 +97,7 @@ def extract(filename: str, data: bytes) -> ExtractedText:
                 "Text recognition (OCR) is not supported."
             )
         raise EmptyDocumentError("The file contains no text.")
-    return ExtractedText(
-        source_type=source_type,
-        stored_bytes=stored,
-        cleaned=cleaned,
-        text_sha256=text_sha256(cleaned),
-    )
+    return ExtractedText(source_type=source_type, cleaned=cleaned)
 
 
 def decode_txt(data: bytes) -> str:

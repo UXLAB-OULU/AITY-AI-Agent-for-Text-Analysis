@@ -19,7 +19,7 @@ from pydantic import ValidationError
 
 from aity_web.llm.providers.base import FinishReason, ProviderResponse
 from aity_web.llm.prompts import render_prompt, with_retry_suffix
-from aity_web.llm.registry import LLMProviderRegistry, build_default_registry
+from aity_web.llm.registry import LLMProviderRegistry, ModelHandle, build_default_registry
 from aity_web.llm.types import TokenUsage
 from aity_web.models.analysis_payload import (
     LLMAnalysisPayload,
@@ -47,6 +47,7 @@ from aity_web.services.jobs import (
 )
 from aity_web.services.ollama_track_shim import OllamaTrackShim
 from aity_web.services.sustainability import collect, init_ecologits, wall_clock
+from aity_web.services.truncation import fit_text, input_limits
 from aity_web.services.upload_storage import UploadStorage
 
 log = logging.getLogger(__name__)
@@ -93,6 +94,10 @@ class AnalysisOutcome:
     usage: TokenUsage = field(default_factory=TokenUsage)
     # failed outcomes only; None is stored as "other" (analyze() always sets it)
     failure_kind: FailureKind | None = None
+    # words sent to the model and the warning if the text was cut (ADR-007); None only
+    # for outcomes built outside analyze()
+    used_words: int | None = None
+    truncation_warning: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -115,7 +120,11 @@ async def analyze(
     shim: OllamaTrackShim | None = None,
     retry: bool = False,
 ) -> AnalysisOutcome:
-    """Analyse one document with the provider, model and prompt in config; retry adds the JSON-only suffix."""
+    """Analyse one document with the provider, model and prompt in config; retry adds the JSON-only suffix.
+
+    The text is first fitted into the model's input limits (ADR-007): a text over a limit
+    keeps its beginning only, and the outcome records the words sent and the warning.
+    """
     registry = registry or default_registry()
     handle = registry.create(config.provider, config.model)
 
@@ -125,10 +134,14 @@ async def analyze(
     else:
         api_key = None  # AITY Built-in never receives a key
 
-    prompt = render_prompt(
-        config.prompt_variant, text, action="analysis", profile=handle.prompt_profile
-    )
     schema = llm_analysis_payload_schema()
+    limits = input_limits(
+        handle, config.prompt_variant, schema, name=_limit_name(registry, config.provider, handle)
+    )
+    fit = fit_text(text, limits)
+    prompt = render_prompt(
+        config.prompt_variant, fit.text, action="analysis", profile=handle.prompt_profile
+    )
     if retry:
         prompt = with_retry_suffix(prompt)
     init_ecologits()  # the app calls it at startup; kept for callers outside the app (no-op after the first)
@@ -156,6 +169,8 @@ async def analyze(
         prompt_variant=prompt.variant,
         prompt_profile=prompt.profile,
         sustainability=metrics,
+        used_words=fit.used_words,
+        truncation_warning=fit.warning,
     )
 
     if call_error is not None:
@@ -192,6 +207,13 @@ async def analyze(
 
 
 # --- helpers ---
+
+
+def _limit_name(registry: LLMProviderRegistry, provider: str, handle: ModelHandle) -> str:
+    """Name in the truncation warning: the provider for a pinned one (AITY Built-in), else the model."""
+    if registry.pinned_model(provider) is not None:
+        return registry.catalog.provider(provider).display_name
+    return handle.spec.display_name
 
 
 @asynccontextmanager
@@ -239,7 +261,9 @@ def outcome_to_result(
         sustainability=outcome.sustainability,
         content_hash=content_hash,
         cache_key_version=cache_key_version,
-        truncated=False,  # ADR-007
+        truncated=outcome.truncation_warning is not None,  # ADR-007
+        truncation_warning=outcome.truncation_warning,
+        used_words=outcome.used_words,
         status=outcome.status,
         error=error,
         failure_kind=failure_kind,

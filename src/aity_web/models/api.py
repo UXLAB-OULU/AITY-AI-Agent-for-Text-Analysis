@@ -68,6 +68,30 @@ class HealthOut(BaseModel):
     status: Literal["ok"]
 
 
+CheckStatus = Literal["ok", "fail", "skipped"]
+"""Result of one readiness check; "skipped" = could not or need not run, never a failure."""
+
+
+class ReadinessChecksOut(BaseModel):
+    """One result per readiness check; no error text."""
+
+    model_config = _RESPONSE
+
+    database: CheckStatus
+    ollama: CheckStatus
+    pinned_model: CheckStatus
+    uploads_dir: CheckStatus
+
+
+class ReadyOut(BaseModel):
+    """Readiness answer: "ready" (200) unless a check failed ("not_ready", 503)."""
+
+    model_config = _RESPONSE
+
+    status: Literal["ready", "not_ready"]
+    checks: ReadinessChecksOut
+
+
 # --- accounts ---
 
 
@@ -213,7 +237,13 @@ class DocumentOut(BaseModel):
 
 
 class ModelOut(BaseModel):
-    """A model the user may pick for a new analysis; max_input_words is its document word cap (ADR-007), or None."""
+    """A model the user may pick for a new analysis, with its input limits (ADR-007).
+
+    max_input_words is the document word cap (AITY Built-in only); max_input_chars the
+    characters of document text the token budget allows. None means no limit of that kind.
+    A longer document is cut at submit; the UI compares them with DocumentOut.word_count
+    and char_count to warn first.
+    """
 
     model_config = _RESPONSE
 
@@ -223,6 +253,7 @@ class ModelOut(BaseModel):
     default: bool
     context_window: int | None
     max_input_words: int | None
+    max_input_chars: int | None
     latency_hint: str
 
 
@@ -285,6 +316,7 @@ class AnalysisResultOut(BaseModel):
     payload: LLMAnalysisPayload | None
     token_usage: TokenUsage | None
     sustainability: SustainabilityOut
+    used_words: int | None
     truncated: bool
     truncation_warning: str | None
     created_at: datetime
@@ -299,7 +331,8 @@ class AnalysisResultOut(BaseModel):
             prompt_variant=result.prompt_variant, status=result.status, error=result.error,
             failure_kind=result.failure_kind, payload=result.payload, token_usage=result.token_usage,
             sustainability=SustainabilityOut.from_domain(result.sustainability),
-            truncated=result.truncated, truncation_warning=result.truncation_warning,
+            used_words=result.used_words, truncated=result.truncated,
+            truncation_warning=result.truncation_warning,
             created_at=result.created_at, finished_at=result.finished_at,
         )
 

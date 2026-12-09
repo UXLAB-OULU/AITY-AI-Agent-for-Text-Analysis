@@ -61,21 +61,24 @@ def test_unsupported_types(name):
 # --- TXT ---
 
 
-def test_txt_is_stored_as_exact_copy():
+def test_txt_is_decoded_and_cleaned():
     data = "Title\r\n\r\n\r\nBody  \r\n".encode()
     out = extract("n.txt", data)
     assert out.source_type == "txt"
-    assert out.stored_bytes == data
     assert out.cleaned == "Title\n\nBody"
     assert out.char_count == len("Title\n\nBody")
-    assert out.text_sha256 == text_sha256("Title\n\nBody")
 
 
-def test_txt_with_bom_is_accepted_and_kept():
-    data = b"\xef\xbb\xbfhello"
-    out = extract("n.txt", data)
-    assert out.stored_bytes == data
+def test_txt_with_bom_is_accepted():
+    out = extract("n.txt", b"\xef\xbb\xbfhello")
     assert out.cleaned == "hello"
+
+
+def test_extract_keeps_references():
+    """The upload service removes them after extract() (ADR-007 §4.5); the acceptance
+    script relies on extract() keeping them."""
+    text = " ".join(["Body"] * 50) + "\n\nReferences\n[1] A. Author. 2020."
+    assert extract("n.txt", text.encode()).cleaned == text
 
 
 def test_txt_not_utf8_rejected():
@@ -100,7 +103,6 @@ def test_pdf_pages_joined_by_blank_line():
     out = extract("p.pdf", make_pdf(["First page", "Second page"]))
     assert out.source_type == "pdf"
     assert out.cleaned == "First page\n\nSecond page"
-    assert out.stored_bytes.decode("utf-8") == "First page\n\nSecond page"
 
 
 def test_pdf_without_text_layer_rejected():

@@ -20,7 +20,12 @@ OriginalFilename = Annotated[
 
 
 class Document(BaseModel):
-    """An uploaded file kept as text: extracted text for PDF and DOCX, an exact copy for TXT."""
+    """An uploaded file kept as text.
+
+    From W6 every type is stored as its final text: cleaned, references removed (ADR-007),
+    UTF-8; char_count, word_count and text_sha256 describe that text. Documents uploaded
+    before W6 keep extracted text (PDF, DOCX) or an exact copy (TXT) and have word_count None.
+    """
 
     model_config = DOMAIN_CONFIG
 
@@ -32,6 +37,7 @@ class Document(BaseModel):
     text_path: str
     text_sha256: Sha256Hex
     char_count: int = Field(ge=1)
+    word_count: int | None = Field(default=None, ge=1)    # None for uploads before W6
     uploaded_at: UtcDatetime
 
     @model_validator(mode="after")

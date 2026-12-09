@@ -32,7 +32,7 @@ async def test_lists_every_offered_provider_with_one_default_each():
         for model in provider["models"]:  # catalogue internals stay on the server
             assert set(model) == {
                 "id", "display_name", "tier", "default", "context_window", "max_input_words",
-                "latency_hint",
+                "max_input_chars", "latency_hint",
             }
     by_name = {p["name"]: p for p in providers}
     assert by_name["ollama"]["display_name"] == "AITY Built-in"
@@ -52,6 +52,28 @@ async def test_word_cap_is_shown_for_built_in_only():
     assert [m["max_input_words"] for m in by_name["ollama"]["models"]] == [5000]
     for name in ("gemini", "openai", "anthropic"):
         assert all(m["max_input_words"] is None for m in by_name[name]["models"])
+
+
+async def test_character_budget_is_shown_for_every_model():
+    """ADR-007 decision 38: max_input_chars = token budget x 2.5 minus the analysis prompt."""
+    from aity_web.models.analysis_payload import llm_analysis_payload_schema
+    from aity_web.services.truncation import (
+        CHARS_PER_TOKEN, CHAT_TEMPLATE_TOKENS, prompt_overhead_chars,
+    )
+
+    registry = build_default_registry()
+    schema = llm_analysis_payload_schema()
+    for provider in await _providers():
+        for model in provider["models"]:
+            handle = registry.create(provider["name"], model["id"])
+            out_cap = 1024 if provider["name"] == "ollama" else 8192
+            tokens = model["context_window"] - out_cap - CHAT_TEMPLATE_TOKENS
+            expected = int(tokens * CHARS_PER_TOKEN) - prompt_overhead_chars(
+                handle, "default_analysis", schema
+            )
+            assert model["max_input_chars"] == expected
+    (ollama,) = [p for p in await _providers() if p["name"] == "ollama"]
+    assert 37_000 < ollama["models"][0]["max_input_chars"] < 38_240
 
 
 async def test_login_required():

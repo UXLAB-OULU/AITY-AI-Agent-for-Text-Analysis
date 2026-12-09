@@ -58,11 +58,13 @@ async def test_register_session_upload_list_read_delete():
         )
         assert response.status_code == 201, response.text
         doc = response.json()
-        assert set(doc) == {"id", "session_id", "original_filename", "source_type", "char_count", "uploaded_at"}
+        assert set(doc) == {"id", "session_id", "original_filename", "source_type", "char_count",
+                            "word_count", "uploaded_at"}
         assert (doc["session_id"], doc["original_filename"], doc["source_type"]) == (sid, "survey notes.txt", "txt")
         assert doc["char_count"] == len("Quantum software\nlibraries.")
+        assert doc["word_count"] == 3
         (stored,) = world.text_files()
-        assert stored.read_bytes() == b"Quantum software\r\nlibraries."  # TXT is stored as sent
+        assert stored.read_bytes() == b"Quantum software\nlibraries."  # the final text (W6)
 
         assert [d["id"] for d in (await client.get(f"/api/v1/sessions/{sid}/documents")).json()] == [doc["id"]]
         assert (await client.get(f"/api/v1/documents/{doc['id']}")).json() == doc

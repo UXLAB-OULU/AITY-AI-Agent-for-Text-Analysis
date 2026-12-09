@@ -12,7 +12,9 @@ from uuid import UUID, uuid4
 from aity_web.models import Document
 from aity_web.models.document import FILENAME_MAX
 from aity_web.services._common import Clock, UowFactory, utc_now
+from aity_web.services.cache_key import count_words, text_sha256
 from aity_web.services.jobs import JobStore, ensure_unused
+from aity_web.services.references import remove_references
 from aity_web.services.text_extraction import UnsupportedFileTypeError, extract
 from aity_web.services.upload_storage import UploadStorage, text_path_for, upload_timestamp
 
@@ -53,9 +55,15 @@ class DocumentService:
     async def upload(
         self, *, user_id: UUID, session_id: UUID, filename: str, data: bytes
     ) -> Document:
-        """Store an uploaded PDF, DOCX or TXT in a session and return the new document."""
+        """Store an uploaded PDF, DOCX or TXT in a session and return the new document.
+
+        Order (ADR-007 §4.5): extract, clean_text(), remove references, count words, hash,
+        store. The stored file is exactly the final text, so text_sha256, char_count and
+        word_count all describe it.
+        """
         original = clean_filename(filename)
         extracted = await asyncio.to_thread(extract, original, data)
+        text = await asyncio.to_thread(remove_references, extracted.cleaned)
 
         document_id = self._new_id()
         uploaded_at = upload_timestamp(self._clock())
@@ -70,14 +78,15 @@ class DocumentService:
             original_filename=original,
             source_type=extracted.source_type,
             text_path=text_path,
-            text_sha256=extracted.text_sha256,
-            char_count=extracted.char_count,
+            text_sha256=text_sha256(text),
+            char_count=len(text),
+            word_count=count_words(text),
             uploaded_at=uploaded_at,
         )
 
         async with self._uow_factory() as uow:
             await uow.sessions.get(user_id=user_id, session_id=session_id)
-            await asyncio.to_thread(self._storage.write, text_path, extracted.stored_bytes)
+            await asyncio.to_thread(self._storage.write, text_path, text.encode("utf-8"))
             try:
                 await uow.documents.add(user_id=user_id, document=document)
                 await uow.sessions.touch(user_id=user_id, session_id=session_id)

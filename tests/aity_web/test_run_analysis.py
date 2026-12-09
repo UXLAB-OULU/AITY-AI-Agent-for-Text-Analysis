@@ -53,11 +53,11 @@ def no_ecologits(monkeypatch):
 class World:
     """Alice with one session and one uploaded TXT; Bob with nothing."""
 
-    def __init__(self, tmp_path, *, gemini=None, ollama=None, pinned=None):
+    def __init__(self, tmp_path, *, gemini=None, ollama=None, pinned=None, catalog=None):
         self.store = InMemoryStore(clock=StepClock())
         self.storage = UploadStorage(tmp_path / "uploads")
         self.apikeys = ApiKeyService(self.store.uow_factory, FernetCipher(Fernet.generate_key()))
-        self.registry = LLMProviderRegistry(catalog_with_inactive_builtin_model(), pinned=pinned)
+        self.registry = LLMProviderRegistry(catalog or catalog_with_inactive_builtin_model(), pinned=pinned)
         self.gem = FakeGemini(gemini if gemini is not None else _resp())
         self.oll = FakeOllama(ollama if ollama is not None else _resp())
         self.registry.register(FakeGemini, factory=lambda: self.gem)

@@ -10,7 +10,7 @@ from _service_fixtures import StepClock, add_user
 from _upload_fixtures import make_docx, make_pdf
 from aity_web.repositories import ConflictError, NotFoundError
 from aity_web.repositories.memory import InMemoryStore
-from aity_web.services.cache_key import text_sha256
+from aity_web.services.cache_key import clean_text, text_sha256
 from aity_web.services.document_service import DocumentService, clean_filename
 from aity_web.services.text_extraction import (
     DocumentRejectedError,
@@ -68,8 +68,9 @@ async def test_upload_txt(store, storage, service, clock, tmp_path):
         f"{alice.id}/{s.id}/{doc.id}_{alice.id}_{clock.now:%Y%m%dT%H%M%SZ}.txt"
     )
     assert doc.char_count == len("Line one\n\nLine two")
+    assert doc.word_count == 4
     assert doc.text_sha256 == text_sha256("Line one\n\nLine two")
-    assert storage.read_bytes(doc.text_path) == data  # exact copy
+    assert storage.read_bytes(doc.text_path) == b"Line one\n\nLine two"  # the final text (W6), not a copy
     assert files(tmp_path) == [doc.text_path]
     async with store.uow_factory() as uow:
         assert await uow.documents.get(user_id=alice.id, document_id=doc.id) == doc
@@ -88,6 +89,55 @@ async def test_upload_pdf_and_docx_store_extracted_text(store, storage, service)
     assert docx.source_type == "docx"
     assert storage.read_text(docx.text_path) == "Hello docx"
     assert [d.id for d in await service.list(user_id=alice.id, session_id=s.id)] == [pdf.id, docx.id]
+
+
+BODY = "\n\n".join(f"Paragraph {i} of the paper body." for i in range(12))
+REFS = "[1] A. Author. A title. 2020.\n[2] B. Author. Another title. 2021."
+
+
+def assert_describes_stored_text(storage, doc, expected: str) -> None:
+    """The stored file is exactly the final text, and every recorded number describes it."""
+    assert storage.read_bytes(doc.text_path) == expected.encode("utf-8")
+    assert doc.char_count == len(expected)
+    assert doc.word_count == len(expected.split())
+    assert doc.text_sha256 == text_sha256(expected)
+    # the check the analysis runs (_load_text): clean_text() of the file matches the hash
+    assert text_sha256(clean_text(storage.read_text(doc.text_path))) == doc.text_sha256
+
+
+async def test_txt_references_are_removed_before_count_hash_and_store(store, storage, service):
+    """ADR-007 §4.5: extract, clean, remove references, count, hash, store."""
+    alice = await add_user(store)
+    s = await make_session(store, alice.id)
+    data = f"{BODY}  \r\n\r\n\r\n7. References:\r\n{REFS}\r\n".encode()
+    doc = await service.upload(user_id=alice.id, session_id=s.id, filename="paper.txt", data=data)
+    assert_describes_stored_text(storage, doc, BODY)
+    assert doc.word_count == 6 * 12
+
+
+async def test_pdf_and_docx_references_are_removed(store, storage, service):
+    alice = await add_user(store)
+    s = await make_session(store, alice.id)
+    body_line = " ".join(f"Sentence {i} of the body." for i in range(20))
+    pdf = await service.upload(user_id=alice.id, session_id=s.id, filename="p.pdf",
+                               data=make_pdf([body_line, "REFERENCES", "[1] A. Author. 2020."]))
+    assert_describes_stored_text(storage, pdf, body_line)
+
+    def build(d):
+        d.add_paragraph(body_line)
+        d.add_paragraph("Bibliography")
+        d.add_paragraph("[1] A. Author. 2020.")
+
+    docx = await service.upload(user_id=alice.id, session_id=s.id, filename="d.docx", data=make_docx(build))
+    assert_describes_stored_text(storage, docx, body_line)
+
+
+async def test_text_without_references_is_stored_whole(store, storage, service):
+    alice = await add_user(store)
+    s = await make_session(store, alice.id)
+    doc = await service.upload(user_id=alice.id, session_id=s.id, filename="essay.txt",
+                               data=f"{BODY}\n\nConclusion.".encode())
+    assert_describes_stored_text(storage, doc, f"{BODY}\n\nConclusion.")
 
 
 async def test_same_content_twice_is_two_documents(store, service):

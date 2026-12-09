@@ -51,8 +51,10 @@ class AnalysisResult(BaseModel):
     content_hash: Sha256Hex
     cache_key_version: int = Field(ge=1)
 
-    # Input handling (ADR-007)
-    truncated: bool = False # set only when content truncated (ADR-007)
+    # Input handling (ADR-007): words sent to the model (None on rows from before W6);
+    # truncated when fewer than the document's words were sent, with the warning text
+    used_words: int | None = Field(default=None, ge=1)
+    truncated: bool = False
     truncation_warning: str | None = None
 
     # Audit
@@ -72,6 +74,8 @@ class AnalysisResult(BaseModel):
         )
         if self.truncated != (self.truncation_warning is not None):
             raise ValueError("truncation_warning is set iff truncated")
+        if self.truncated and self.used_words is None:
+            raise ValueError("a truncated row records used_words")
         return self
 
     @property
