@@ -9,6 +9,7 @@ import pytest
 import pytest_asyncio
 
 import aity_web.services.analysis_service as svc
+from _catalog_fixtures import INACTIVE_OLLAMA_MODEL
 from _service_fixtures import add_user
 from aity_web.llm.catalog import ModelNotActiveError, UnknownModelError
 from aity_web.llm.errors import ProviderError
@@ -212,7 +213,7 @@ async def test_submit_refuses_before_anything_is_queued(w):
 async def test_inactive_builtin_model_is_refused_at_submit(tmp_path):
     w = await JobWorld(tmp_path, pinned={"ollama": "qwen3.5:4b"}).setup()
     with pytest.raises(ModelNotActiveError):
-        await w.submit(("ollama", "gemma3:4b"))
+        await w.submit(("ollama", INACTIVE_OLLAMA_MODEL))
     assert len(w.runner.store) == 0
 
 
@@ -371,7 +372,7 @@ async def test_retry_of_another_users_row_is_not_found(w):
 
 async def test_retry_of_a_row_made_with_an_inactive_builtin_model(tmp_path):
     w = await JobWorld(tmp_path, pinned={"ollama": "qwen3.5:4b"}).setup()
-    row = build_analysis(w.doc, provider="ollama", model="gemma3:4b", status="failed",
+    row = build_analysis(w.doc, provider="ollama", model=INACTIVE_OLLAMA_MODEL, status="failed",
                          payload=None, token_usage=None, error="output was not valid JSON",
                          failure_kind="invalid_json")
     async with w.store.uow_factory() as uow:

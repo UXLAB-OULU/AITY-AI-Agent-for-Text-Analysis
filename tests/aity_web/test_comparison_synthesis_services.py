@@ -11,6 +11,7 @@ from uuid import uuid4
 import pytest
 import pytest_asyncio
 
+from _catalog_fixtures import INACTIVE_OLLAMA_MODEL
 from aity_web.llm.catalog import ModelNotActiveError, UnknownModelError
 from aity_web.llm.errors import ProviderError
 from aity_web.llm.prompts import RETRY_SUFFIX
@@ -256,9 +257,9 @@ async def test_input_ok_check_comes_before_the_model_check(w):
 
 async def test_inactive_builtin_model_is_refused_but_inputs_from_it_are_fine(tmp_path):
     w = await World(tmp_path, pinned={"ollama": "qwen3.5:4b"}).setup()
-    old = await w.add(w.doc3, provider="ollama", model="gemma3:4b")
+    old = await w.add(w.doc3, provider="ollama", model=INACTIVE_OLLAMA_MODEL)
     with pytest.raises(ModelNotActiveError):
-        await w.compare(target=("ollama", "gemma3:4b"))
+        await w.compare(target=("ollama", INACTIVE_OLLAMA_MODEL))
     done = await w.outcome(await w.compare(ids(w.a1, old)))
     assert done.result_status == "ok"
     await w.runner.shutdown(wait_s=0)

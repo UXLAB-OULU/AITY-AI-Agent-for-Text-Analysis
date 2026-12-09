@@ -10,6 +10,7 @@ import pytest
 import pytest_asyncio
 
 from _api_fixtures import assert_error, register
+from _catalog_fixtures import INACTIVE_OLLAMA_MODEL
 from test_analysis_jobs import Gate
 from test_analysis_service import _resp
 from test_api_jobs import API, BUILTIN, GEMINI, App, no_ecologits  # noqa: F401 (autouse fixture)
@@ -114,7 +115,7 @@ async def test_comparison_submit_errors(app):
     assert_error(await app.compare([app.a, str(uuid4())]), 404, "not_found")
     assert_error(await app.compare(sid=str(uuid4())), 404, "not_found")
     assert_error(await app.compare(target={"provider": "gemini", "model": "nope"}), 422, "unknown_model")
-    assert_error(await app.compare(target={"provider": "ollama", "model": "gemma3:4b"}), 422, "model_not_active")
+    assert_error(await app.compare(target={"provider": "ollama", "model": INACTIVE_OLLAMA_MODEL}), 422, "model_not_active")
     gate = Gate(app.oll)
     app.oll.result = _resp(CMP)
     assert (await app.compare(target=BUILTIN)).status_code == 202

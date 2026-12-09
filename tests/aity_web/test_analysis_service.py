@@ -7,6 +7,7 @@ import json
 import pytest
 
 import aity_web.services.analysis_service as svc
+from _catalog_fixtures import INACTIVE_OLLAMA_MODEL, catalog_with_inactive_builtin_model
 from aity_web.llm.catalog import (
     ModelNotActiveError,
     UnknownModelError,
@@ -293,11 +294,11 @@ def test_default_registry_is_built_once(monkeypatch):
 @pytest.mark.asyncio
 async def test_inactive_builtin_model_is_refused_before_the_shim(no_ecologits):
     """ADR-009: an old session's Built-in model can be viewed, not re-run."""
-    reg = LLMProviderRegistry(load_catalog(), pinned={"ollama": "qwen3.5:4b"})
+    reg = LLMProviderRegistry(catalog_with_inactive_builtin_model(), pinned={"ollama": "qwen3.5:4b"})
     oll = FakeOllama(_resp())
     reg.register(FakeOllama, factory=lambda: oll)
     events: list[str] = []
     with pytest.raises(ModelNotActiveError):
-        await analyze(DOC, LLMConfig(provider="ollama", model="gemma3:4b"),
+        await analyze(DOC, LLMConfig(provider="ollama", model=INACTIVE_OLLAMA_MODEL),
                       registry=reg, shim=FakeShim(events))
     assert oll.calls == [] and events == []

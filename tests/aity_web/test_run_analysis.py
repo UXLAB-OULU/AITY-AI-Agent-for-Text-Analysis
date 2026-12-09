@@ -15,8 +15,9 @@ import pytest_asyncio
 from cryptography.fernet import Fernet
 
 import aity_web.services.analysis_service as svc
+from _catalog_fixtures import INACTIVE_OLLAMA_MODEL, catalog_with_inactive_builtin_model
 from _service_fixtures import StepClock, add_user
-from aity_web.llm.catalog import ModelNotActiveError, UnknownModelError, UnknownProviderError, load_catalog
+from aity_web.llm.catalog import ModelNotActiveError, UnknownModelError, UnknownProviderError
 from aity_web.llm.registry import LLMProviderRegistry
 from aity_web.llm.types import TokenUsage
 from aity_web.models import SustainabilityMetrics
@@ -34,7 +35,8 @@ from aity_web.services.apikey_service import ApiKeyService, StoredKeyUnreadableE
 from aity_web.services.cache_key import CACHE_KEY_VERSION, clean_text, content_hash, text_sha256
 from aity_web.services.crypto import FernetCipher
 from aity_web.services.document_service import DocumentService
-from aity_web.services.upload_storage import UploadStorage
+from aity_web.models import Document
+from aity_web.services.upload_storage import UploadStorage, text_path_for
 from test_analysis_service import GOOD, TRACK, FakeGemini, FakeOllama, FakeShim, _resp
 
 pytestmark = pytest.mark.asyncio
@@ -55,7 +57,7 @@ class World:
         self.store = InMemoryStore(clock=StepClock())
         self.storage = UploadStorage(tmp_path / "uploads")
         self.apikeys = ApiKeyService(self.store.uow_factory, FernetCipher(Fernet.generate_key()))
-        self.registry = LLMProviderRegistry(load_catalog(), pinned=pinned)
+        self.registry = LLMProviderRegistry(catalog_with_inactive_builtin_model(), pinned=pinned)
         self.gem = FakeGemini(gemini if gemini is not None else _resp())
         self.oll = FakeOllama(ollama if ollama is not None else _resp())
         self.registry.register(FakeGemini, factory=lambda: self.gem)
@@ -234,7 +236,7 @@ async def test_builtin_needs_no_key_and_uses_the_shim(tmp_path):
 async def test_inactive_builtin_model_is_refused_before_anything(tmp_path):
     w = await World(tmp_path, pinned={"ollama": "qwen3.5:4b"}).setup()
     with pytest.raises(ModelNotActiveError):
-        await w.run(provider="ollama", model="gemma3:4b")
+        await w.run(provider="ollama", model=INACTIVE_OLLAMA_MODEL)
     assert w.oll.calls == [] and w.events == [] and await w.stored() == []
 
 
@@ -300,6 +302,24 @@ async def test_text_file_reformatted_only_still_matches(world):
     path = world.storage.resolve(world.doc.text_path)
     path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
     assert (await world.run()).status == "ok"
+
+
+async def test_document_uploaded_before_w6_still_runs(world):
+    """ADR-004 (Dec 9th): an old file (raw text, references kept, word_count None) still
+    passes the hash check, because the analysis only re-applies clean_text()."""
+    raw = "Old upload  \r\n\r\nBody text.\r\nReferences\r\n[1] A. Author. 2020.\r\n"
+    did = uuid4()
+    path = text_path_for(user_id=world.alice.id, session_id=world.session.id,
+                         document_id=did, uploaded_at=world.doc.uploaded_at)
+    world.storage.write(path, raw.encode())
+    old = Document(**{**world.doc.model_dump(), "id": did, "text_path": path,
+                      "text_sha256": text_sha256(clean_text(raw)),
+                      "char_count": len(clean_text(raw)), "word_count": None})
+    async with world.store.uow_factory() as uow:
+        await uow.documents.add(user_id=world.alice.id, document=old)
+        await uow.commit()
+    assert (await world.run(doc=old)).status == "ok"
+    assert "[1] A. Author. 2020." in world.gem.calls[-1]["messages"][-1]["content"]
 
 
 # --- the document disappears while the model works ---

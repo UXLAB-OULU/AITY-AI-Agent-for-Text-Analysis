@@ -10,10 +10,10 @@ import pytest_asyncio
 
 import aity_web.services.analysis_service as svc
 from _api_fixtures import assert_error, client_for, make_runtime, register
+from _catalog_fixtures import INACTIVE_OLLAMA_MODEL, catalog_with_inactive_builtin_model
 from _service_fixtures import StepClock
 from aity_web.api import create_app
 from aity_web.api.settings import Settings
-from aity_web.llm.catalog import load_catalog
 from aity_web.llm.registry import LLMProviderRegistry
 from aity_web.repositories.memory import InMemoryStore
 from aity_web.services.jobs import JobRunner, new_job_id
@@ -37,7 +37,7 @@ class App:
 
     async def start(self):
         self.gem, self.oll = FakeGemini(_resp()), FakeOllama(_resp())
-        registry = LLMProviderRegistry(load_catalog(), pinned={"ollama": "qwen3.5:4b"})
+        registry = LLMProviderRegistry(catalog_with_inactive_builtin_model(), pinned={"ollama": "qwen3.5:4b"})
         registry.register(FakeGemini, factory=lambda: self.gem)
         registry.register(FakeOllama, factory=lambda: self.oll)
         self.runner = JobRunner()
@@ -176,7 +176,7 @@ async def test_submit_errors(app):
     assert_error(await app.submit(sid=str(uuid4())), 404, "not_found")
     assert_error(await app.submit(doc=str(uuid4())), 404, "not_found")
     assert_error(await app.submit({"provider": "gemini", "model": "no-such-model"}), 422, "unknown_model")
-    error = assert_error(await app.submit({"provider": "ollama", "model": "gemma3:4b"}), 422, "model_not_active")
+    error = assert_error(await app.submit({"provider": "ollama", "model": INACTIVE_OLLAMA_MODEL}), 422, "model_not_active")
     assert "qwen3.5:4b" in error["message"]
     r = await app.client.post(f"{API}/sessions/{app.sid}/analyses",
                               json={"document_id": app.doc_a, **GEMINI, "prompt_variant": "x"})
