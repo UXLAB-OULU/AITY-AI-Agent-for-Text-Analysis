@@ -45,6 +45,15 @@ PINS: dict[int, dict[str, str]] = {
         "models_json": "b708880e0cf543cf72fb246025fde6e02fc8925d3f2feb8e4d4b40ef1e5376c2",
         "payload_schema": "626d2526e7f3d9adf0691682b03e2530b40f728ab2cbd9487951f0e25e41e294",
     },
+    # 2: W6 models.json edits - gpt-5.4-nano context_window, Built-in max_output_tokens 1024,
+    #    num_thread 5, max_input_words 5000 and latency hint, gemma3:4b removed (ADR-007, ADR-008)
+    2: {
+        "clean_text": "Café — quantum\n\nLine two \n  indented\nlast",
+        "text_sha256": "f739703305d574be36f471c6e96caafafc4a1990c714bdeb6ea3382ff0aba8a1",
+        "content_hash": "6dbbfed72312bf7e70664d87cbe07824a78c6449e6c9f80d1f1e99d072ea6874",
+        "models_json": "19410e50791ee711bbaae550f616ddd625ff6953da7d5294117762344dc50832",
+        "payload_schema": "626d2526e7f3d9adf0691682b03e2530b40f728ab2cbd9487951f0e25e41e294",
+    },
 }
 
 

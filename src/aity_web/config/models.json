@@ -82,22 +82,12 @@
           "tier": "balanced",
           "default": true,
           "context_window": 16384,
+          "max_input_words": 5000,
           "prompt_profile": "small",
-          "options": {"num_ctx": 16384, "structured_output_mode": "grammar"},
-          "latency_hint": "About 1 minute for a short text, up to 8 minutes for a long paper (CPU only)",
+          "options": {"num_ctx": 16384, "num_thread": 5, "max_output_tokens": 1024, "structured_output_mode": "grammar"},
+          "latency_hint": "About 3 minutes for a short text, 8-9 minutes for a 5,000-word paper (CPU only, one job at a time)",
           "verified": "2026-11-24",
-          "notes": "W1 benchmark default (summary F1 ~0.70). think=False is forced by the adapter."
-        },
-        {
-          "id": "gemma3:4b",
-          "display_name": "Gemma 3 4B",
-          "tier": "fast",
-          "context_window": 16384,
-          "prompt_profile": "small",
-          "options": {"num_ctx": 16384, "structured_output_mode": "grammar"},
-          "latency_hint": "About 1 minute for a short text, up to 6 minutes for a long paper (CPU only)",
-          "verified": null,
-          "notes": "W1 benchmark fast alternative (~330 s on the 8.5k-word paper, F1 ~0.64). Must be pulled by the operator."
+          "notes": "W1 benchmark default (summary F1 ~0.70). W6 acceptance check: 2.93 output tokens/s on 5 threads (ADR-008). think=False is forced by the adapter."
         }
       ]
     }

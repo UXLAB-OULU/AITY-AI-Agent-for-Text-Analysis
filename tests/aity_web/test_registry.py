@@ -27,6 +27,8 @@ from aity_web.llm.registry import (
 )
 from aity_web.llm.types import user_message
 
+from _catalog_fixtures import INACTIVE_OLLAMA_DISPLAY_NAME, INACTIVE_OLLAMA_MODEL, catalog_with_inactive_builtin_model
+
 
 class RecordingAdapter(BaseProviderAdapter):
     name = "openai"
@@ -146,19 +148,19 @@ def test_non_selectable_model_still_resolves():
 
 
 def test_builtin_defaults_to_catalogue_default():
-    registry = build_default_registry(load_catalog(DEFAULT_MODELS_JSON))
+    registry = build_default_registry(catalog_with_inactive_builtin_model())
     assert registry.pinned_model("ollama").id == "qwen3.5:4b"
     assert [m.id for m in registry.offered_models("ollama")] == ["qwen3.5:4b"]
     assert registry.create("ollama", "qwen3.5:4b").model == "qwen3.5:4b"
     with pytest.raises(ModelNotActiveError, match="viewed but not re-run"):
-        registry.create("ollama", "gemma3:4b")
+        registry.create("ollama", INACTIVE_OLLAMA_MODEL)
 
 
 def test_builtin_model_from_env_then_argument(monkeypatch):
-    catalog = load_catalog(DEFAULT_MODELS_JSON)
-    monkeypatch.setenv(OLLAMA_MODEL_ENV, "gemma3:4b")
+    catalog = catalog_with_inactive_builtin_model()
+    monkeypatch.setenv(OLLAMA_MODEL_ENV, INACTIVE_OLLAMA_MODEL)
     registry = build_default_registry(catalog)
-    assert registry.create("ollama", "gemma3:4b").model == "gemma3:4b"
+    assert registry.create("ollama", INACTIVE_OLLAMA_MODEL).model == INACTIVE_OLLAMA_MODEL
     with pytest.raises(ModelNotActiveError):
         registry.create("ollama", "qwen3.5:4b")
     # the argument beats the environment
@@ -166,8 +168,8 @@ def test_builtin_model_from_env_then_argument(monkeypatch):
 
 
 def test_inactive_builtin_model_still_resolves_for_display():
-    registry = build_default_registry(load_catalog(DEFAULT_MODELS_JSON))
-    assert registry.catalog.model("ollama", "gemma3:4b").display_name == "Gemma 3 4B"
+    registry = build_default_registry(catalog_with_inactive_builtin_model())
+    assert registry.catalog.model("ollama", INACTIVE_OLLAMA_MODEL).display_name == INACTIVE_OLLAMA_DISPLAY_NAME
 
 
 def test_unknown_builtin_model_fails_at_startup(monkeypatch):
@@ -282,3 +284,5 @@ async def test_catalogue_options_are_accepted_by_the_ollama_adapter():
             spec.id, [user_message("doc")], "sys", {"type": "object"}, dict(spec.options)
         )
         assert request["options"]["num_ctx"] == spec.options["num_ctx"]
+        assert request["options"]["num_thread"] == spec.options["num_thread"]
+        assert request["options"]["num_predict"] == spec.options["max_output_tokens"]

@@ -28,7 +28,7 @@ def _provider_out(registry: LLMProviderRegistry, name: str) -> ProviderOut:
             ModelOut(
                 id=m.id, display_name=m.display_name, tier=m.tier,
                 default=pinned or m.default, context_window=m.context_window,
-                latency_hint=m.latency_hint,
+                max_input_words=m.max_input_words, latency_hint=m.latency_hint,
             )
             for m in registry.offered_models(name)
         ],

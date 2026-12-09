@@ -88,6 +88,14 @@ async def test_overrides_and_keep_alive(run):
 
 
 @pytest.mark.asyncio
+async def test_num_thread_is_sent_only_when_set(run):
+    _, seen = await run(num_thread=5)
+    assert seen["json"]["options"]["num_thread"] == 5
+    _, seen = await run()
+    assert "num_thread" not in seen["json"]["options"]   # Ollama picks the thread count
+
+
+@pytest.mark.asyncio
 async def test_rejects_unknown_options_before_network(run):
     with pytest.raises(TypeError):
         await run(reasoning_effort="low")

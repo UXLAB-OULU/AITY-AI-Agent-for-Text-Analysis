@@ -53,6 +53,7 @@ class ModelSpec(BaseModel):
     default: bool = False
     selectable: bool = True
     context_window: int | None = Field(default=None, gt=0)
+    max_input_words: int | None = Field(default=None, gt=0)  # word cap on the document (ADR-007)
     prompt_profile: PromptProfile = "standard"
     options: dict[str, Any] = Field(default_factory=dict)
     latency_hint: str = ""

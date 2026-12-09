@@ -61,6 +61,22 @@ def test_shipped_builtin_models_use_small_prompts_and_benchmark_context():
         assert spec.options["structured_output_mode"] == "grammar"
 
 
+def test_shipped_builtin_model_has_the_w6_limits():
+    """ADR-007 / ADR-008: one Built-in model, 1024 output tokens, 5 threads, 5,000-word cap."""
+    ollama = load_catalog(DEFAULT_MODELS_JSON).provider("ollama")
+    (spec,) = ollama.models
+    assert spec.id == "qwen3.5:4b"
+    assert spec.max_input_words == 5000
+    assert spec.options["max_output_tokens"] == 1024
+    assert spec.options["num_thread"] == 5
+
+
+def test_shipped_cloud_models_have_no_word_cap():
+    catalog = load_catalog(DEFAULT_MODELS_JSON)
+    for name in ("gemini", "openai", "anthropic"):
+        assert all(spec.max_input_words is None for spec in catalog.provider(name).models)
+
+
 def test_shipped_cloud_models_use_standard_prompts_and_no_options():
     catalog = load_catalog(DEFAULT_MODELS_JSON)
     for name in ("gemini", "openai", "anthropic"):
@@ -120,6 +136,8 @@ def test_missing_file_raises_catalog_error(tmp_path):
         (_catalog([_entry("a", default=True, colour="red")]), "colour"),
         (_catalog([_entry("a", default=True, tier="huge")]), "tier"),
         (_catalog([_entry("a", default=True, prompt_profile="tiny")]), "prompt_profile"),
+        (_catalog([_entry("a", default=True, max_input_words=0)]), "max_input_words"),
+        (_catalog([_entry("a", default=True, max_input_words=-5)]), "max_input_words"),
         (_catalog([]), "models"),
         ({**_catalog([_entry("a", default=True)]), "catalog_version": 2}, "catalog_version"),
     ],

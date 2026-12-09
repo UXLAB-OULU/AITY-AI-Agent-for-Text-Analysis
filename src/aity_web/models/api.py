@@ -195,6 +195,7 @@ class DocumentOut(BaseModel):
     original_filename: str
     source_type: SourceType
     char_count: int
+    word_count: int | None          # None for documents uploaded before W6
     uploaded_at: datetime
 
     @classmethod
@@ -203,7 +204,8 @@ class DocumentOut(BaseModel):
         return cls(
             id=document.id, session_id=document.session_id,
             original_filename=document.original_filename, source_type=document.source_type,
-            char_count=document.char_count, uploaded_at=document.uploaded_at,
+            char_count=document.char_count, word_count=document.word_count,
+            uploaded_at=document.uploaded_at,
         )
 
 
@@ -211,7 +213,7 @@ class DocumentOut(BaseModel):
 
 
 class ModelOut(BaseModel):
-    """A model the user may pick for a new analysis."""
+    """A model the user may pick for a new analysis; max_input_words is its document word cap (ADR-007), or None."""
 
     model_config = _RESPONSE
 
@@ -220,6 +222,7 @@ class ModelOut(BaseModel):
     tier: str
     default: bool
     context_window: int | None
+    max_input_words: int | None
     latency_hint: str
 
 

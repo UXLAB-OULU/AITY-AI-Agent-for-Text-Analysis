@@ -9,7 +9,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Final
 
-CACHE_KEY_VERSION: Final[int] = 1
+CACHE_KEY_VERSION: Final[int] = 2
 
 _TRAILING_WS = re.compile(r"[ \t\f\v]+$", re.MULTILINE)
 _BLANK_RUNS = re.compile(r"\n{3,}")
@@ -23,6 +23,11 @@ def clean_text(raw: str) -> str:
     text = _TRAILING_WS.sub("", text)
     text = _BLANK_RUNS.sub("\n\n", text)
     return text.strip()
+
+
+def count_words(text: str) -> int:
+    """Number of whitespace-separated words, as stored in documents.word_count (ADR-007)."""
+    return len(text.split())
 
 
 def text_sha256(cleaned: str) -> str:
@@ -78,6 +83,7 @@ __all__ = [
     "canonical_json",
     "clean_text",
     "content_hash",
+    "count_words",
     "models_json_fingerprint",
     "payload_schema_fingerprint",
     "text_sha256",

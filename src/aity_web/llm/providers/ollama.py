@@ -24,7 +24,7 @@ _NO_THINK_PREFIXES: tuple[str, ...] = ("qwen3",)
 _OPTIONS: tuple[str, ...] = ("temperature", "seed", "top_p", "top_k", "stop")
 #: Other kwargs this adapter accepts.
 _ADAPTER_KWARGS: frozenset[str] = frozenset(
-    {"max_output_tokens", "num_ctx", "keep_alive", "think", "structured_output_mode"}
+    {"max_output_tokens", "num_ctx", "num_thread", "keep_alive", "think", "structured_output_mode"}
 )
 
 _PROMPT_MODE_SUFFIX = (
@@ -136,6 +136,8 @@ class OllamaProvider(BaseProviderAdapter):
             "num_ctx": kwargs.get("num_ctx") or self.default_num_ctx,
             "num_predict": kwargs.get("max_output_tokens") or self.default_max_output_tokens,
         }
+        if kwargs.get("num_thread") is not None:   # else Ollama picks the thread count (ADR-008)
+            options["num_thread"] = kwargs["num_thread"]
         for opt in _OPTIONS:
             if kwargs.get(opt) is not None:
                 options[opt] = kwargs[opt]
