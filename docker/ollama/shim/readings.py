@@ -25,11 +25,21 @@ def cpu_seconds_between(start_usec: int | None, end_usec: int | None) -> float |
 
 
 def allotted_vcpus(cgroup_dir: Path) -> float:
-    """vCPUs this container may use: the compose `cpus:` limit if set, else all VM vCPUs."""
+    """vCPUs this container may use: the CPUs it may run on (compose `cpuset:`), capped by
+    the compose `cpus:` quota if one is set (ADR-008 §7.3)."""
+    vcpus = float(usable_cpus())
     try:
         quota, period = (cgroup_dir / "cpu.max").read_text().split()
         if quota != "max":
-            return int(quota) / int(period)
+            return min(vcpus, int(quota) / int(period))
     except (OSError, ValueError):
         pass
-    return float(os.cpu_count() or 1)
+    return vcpus
+
+
+def usable_cpus() -> int:
+    """CPUs this process may run on (the cpuset), else all CPUs of the VM."""
+    try:
+        return len(os.sched_getaffinity(0)) or 1
+    except (AttributeError, OSError):  # sched_getaffinity is Linux-only
+        return os.cpu_count() or 1

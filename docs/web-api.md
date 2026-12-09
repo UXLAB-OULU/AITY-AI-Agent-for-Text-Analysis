@@ -11,7 +11,8 @@ The FastAPI app lives in `src/aity_web/api/`. Routes are thin: they check the re
 - the model catalogue and the provider registry (used to list providers, check API keys and run analyses),
 - the upload folder, created if missing,
 - the job runner (see [jobs](jobs.md)) and EcoLogits,
-- the shared services (accounts, API keys, sessions, documents, analyses, comparisons, syntheses).
+- the shared services (accounts, API keys, sessions, documents, analyses, comparisons, syntheses),
+- the readiness checks (see [readiness](readiness.md)).
 
 Startup stops the process if a secret is missing or malformed, the model catalogue is invalid, the upload folder is not set or cannot be created, or the database URL is unusable. There is no fallback. On shutdown the job runner stops first (queued jobs dropped, running ones given up to 45 seconds), then the database connections are released. Run one uvicorn worker: jobs live in the process.
 
@@ -33,7 +34,7 @@ Tests pass a ready-made runtime built on the in-memory fakes instead, so they ne
 
 Every route is under `/api/v1`:
 
-- `GET /api/v1/health`, a liveness check that does not touch the database;
+- `GET /api/v1/health`, a liveness check that does not touch the database, and `GET /api/v1/health/ready`, the readiness check (see [readiness](readiness.md));
 - `/api/v1/auth/*`, signup, login, the current user and logout (see [login sessions](login-sessions.md));
 - `/api/v1/apikeys/*`, the user's own provider keys (see [API keys](api-keys.md));
 - `GET /api/v1/providers`, the providers and models a user may pick (see [model catalogue](model-catalog.md));
@@ -47,7 +48,7 @@ Every route is under `/api/v1`:
 
 Collections hang under the session they belong to; a single row is addressed by its own id.
 
-Everything except health and signup/login needs the login cookie.
+Everything except the two health checks and signup/login needs the login cookie.
 
 Every GET route must be read-only; two tests enforce it (see [cross-site protection](cross-site-protection.md)).
 

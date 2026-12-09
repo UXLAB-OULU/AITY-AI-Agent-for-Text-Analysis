@@ -73,6 +73,7 @@ Design notes live in [`docs/`](docs/), one note per aspect. Code docstrings only
 **Analysis**
 - [Analysis flow](docs/analysis-flow.md)
 - [Analysis results](docs/analysis-results.md)
+- [Input limits and truncation](docs/truncation.md)
 - [Background jobs](docs/jobs.md)
 - [Retrying a failed result](docs/retry.md)
 - [Comparisons](docs/comparison.md)
@@ -93,6 +94,7 @@ Design notes live in [`docs/`](docs/), one note per aspect. Code docstrings only
 - [Web API](docs/web-api.md)
 - [API errors](docs/api-errors.md)
 - [Cross-site protection](docs/cross-site-protection.md)
+- [Readiness check](docs/readiness.md)
 
 **Data and storage**
 - [Database layer](docs/database-layer.md)

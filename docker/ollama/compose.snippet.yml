@@ -5,6 +5,12 @@ services:
     init: true                  # tini as PID 1: forwards SIGTERM, reaps zombies
     cgroup: private             # own cgroup namespace, so /sys/fs/cgroup/cpu.stat = this container
     restart: unless-stopped
+    # ADR-008: 5 of the VM's 8 vCPUs; must match num_thread 5 in the Built-in models.json options
+    cpuset: "0-4"
+    environment:
+      OLLAMA_KEEP_ALIVE: "-1"         # never unload the model (no pre-warm, ADR-008)
+      OLLAMA_MAX_LOADED_MODELS: "1"   # only the pinned Built-in model (ADR-009)
+      OLLAMA_NUM_PARALLEL: "1"        # one request at a time: the CPU-time estimate needs it (ADR-003)
     volumes:
       - /srv/aity/ollama:/root/.ollama
     expose:                     # internal network only — never add `ports:` here

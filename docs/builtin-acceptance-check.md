@@ -4,9 +4,9 @@
 
 ## What it sends
 
-Each document is converted with the upload code (`text_extraction.extract()`), so a PDF, DOCX or TXT file becomes the same cleaned text an upload would store. The references section is **not** removed, so give it a document without references, or keep in mind that the word count includes them.
+Each document is converted with the upload code (`text_extraction.extract()`), so a PDF, DOCX or TXT file becomes the same cleaned text an upload would store. The references section is **not** removed (an upload removes it), so give it a document without references, or keep in mind that the word count includes them.
 
-The request is the one a Built-in analysis makes: the `default_analysis` prompt with the `small` profile, the payload schema enforced by grammar, thinking off, `num_ctx` 16384, output cap (`num_predict`) 2048 and `num_thread` 5. Ollama is called directly; no product code is involved.
+The request is the one a Built-in analysis makes: the `default_analysis` prompt with the `small` profile, the payload schema enforced by grammar, thinking off, `num_ctx` 16384, output cap (`num_predict`) 2048 and `num_thread` 5. Ollama is called directly; no product code is involved. (The product's output cap was set to 1024 after the first run.)
 
 ## Run order
 
@@ -48,4 +48,4 @@ The last line confirms the thread count Ollama actually used.
 
 ## Limits of the check
 
-Only English was measured. The 2.5 characters per token estimate for Finnish stays an unmeasured, cautious assumption. A ~5,000-word English document fills about half the input budget, so the worst case is projected, not measured.
+Only English was measured; documents are expected in English, and 2.5 characters per token is kept as a margin (English measured 3.6). A ~5,000-word English document fills about two thirds of the input budget, so the worst case is projected, not measured.

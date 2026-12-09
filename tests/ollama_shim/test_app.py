@@ -3,6 +3,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app as shim_app
+import readings
 
 
 @pytest.fixture
@@ -13,6 +14,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(shim_app, "CGROUP_DIR", tmp_path)
     monkeypatch.setattr(shim_app, "resident_bytes", lambda model: 4_200_000_000)
     monkeypatch.setattr(shim_app, "_tracks", {})
+    monkeypatch.setattr(readings, "usable_cpus", lambda: 8)          # an 8-vCPU VM, no cpuset
     return TestClient(shim_app.app), stat
 
 

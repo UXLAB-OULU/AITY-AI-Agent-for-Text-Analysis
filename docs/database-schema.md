@@ -29,6 +29,10 @@ Analyses, comparisons and syntheses share the same row rules, enforced by CHECK 
 
 Deleting cascades: a session removes its documents, analyses, comparisons and syntheses; a document removes its analyses; and a user removes everything including stored keys. Deleting an analysis removes the comparisons and syntheses built on it: comparisons by the database, syntheses by the repositories (see [repository contract](repository-contract.md)), because the database alone would only remove the input link and leave a synthesis with fewer inputs. Text files on disk are removed by the service after the commit.
 
+## Word counts
+
+`documents.word_count` and `analysis_results.used_words` (ADR-007) are empty on rows from before W6. When set they are at least 1, and a truncated analysis always records `used_words`. See [input limits and truncation](truncation.md).
+
 ## Stored blobs
 
 Payload, token usage and sustainability are stored as JSON and read whole. Changes inside them need no table change, but a new top-level field on a domain model must be mirrored in the table definition by hand.

@@ -28,6 +28,10 @@ Every `failed` row records why it failed, and no other row has one:
 
 A [retry](retry.md) overwrites the failed row in place; earlier attempts are not kept. Comparisons and syntheses use the same status and failure-kind rules. Rows stored before failure kinds existed were marked `other`.
 
+## Input limits
+
+Every row since W6 records `used_words`, the words sent to the model. A document over the model's limits is cut: the row has `truncated` set and a warning saying how many words were left out, and keeps its normal status. See [input limits and truncation](truncation.md).
+
 ## Payload clean-up
 
 Before storing, text is stripped and keywords are lowercased and deduplicated. Topics are kept as written, because merging free-text labels would be guesswork.

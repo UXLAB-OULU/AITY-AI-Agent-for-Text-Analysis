@@ -14,7 +14,7 @@ Schema changes are managed with Alembic. The database address comes from the `AI
 3. Draft the migration, using the next number in sequence:
 
    ```
-   alembic revision --autogenerate -m "short description" --rev-id 0003
+   alembic revision --autogenerate -m "short description" --rev-id 0005
    ```
 
    The file is written under `src/aity_web/db/migrations/versions/`.
@@ -37,5 +37,6 @@ An autogenerate run with no table changes produces an empty migration; delete it
 - `0001`: the four base tables (users, sessions, documents, analysis results).
 - `0002`: stored API keys and the logout timestamp on users.
 - `0003`: comparisons, syntheses and their input links; the failure kind on analysis results (existing failed rows marked `other`); the unused analysis cache column and index dropped. Hand edits on top of autogenerate: the backfill and the two failure-kind checks on `analysis_results`, and the cache column's check restored on downgrade.
+- `0004`: `documents.word_count` and `analysis_results.used_words`, empty on existing rows. Hand edits: their three checks (counts at least 1, a truncated row has `used_words`).
 
 See [database schema](database-schema.md).

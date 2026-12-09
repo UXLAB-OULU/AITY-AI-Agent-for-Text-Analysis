@@ -14,6 +14,7 @@ A version number is stored next to the hash. A future lookup would only match th
 - the shipped model catalogue;
 - the provider-facing payload schema;
 - adapter defaults or rules;
+- the input-limit and cut rules (see [input limits and truncation](truncation.md));
 - model behaviour changed by the operator outside the repository (bump by hand).
 
 Field descriptions are part of the payload schema; class docstrings are not, so editing a docstring never changes what providers see. A pinned test fails on the first three until its pins are updated. A prompt text change needs no bump, because new text ships under a new variant name that is part of the hash. See [prompt variants](prompt-variants.md).
