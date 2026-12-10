@@ -1,6 +1,6 @@
 # Upload storage
 
-Extracted document text is stored as `.txt` files under one root folder, set with `AITY_UPLOADS_DIR`. In production this is a mounted volume.
+Extracted document text is stored as `.txt` files under one root folder, set with `AITY_UPLOADS_DIR`. In production this is the `uploads/` folder on the attached Pouta volume (`/media/volume/uploads`), bind-mounted into the backend container.
 
 ## Layout
 

@@ -1,6 +1,7 @@
 # Development database for aity_web (ADR-004). Not the production stack:
-# the W9 docker-compose.yml adds the backend, Ollama, frontend and nginx and
-# keeps Postgres data on the Pouta volume (/srv/aity/postgres).
+# the W8 docker-compose.yml adds the backend, Ollama and the web image (Caddy
+# serving the built frontend) and keeps Postgres data on the Pouta volume
+# (/media/volume/postgres).
 #
 #   docker compose -f compose.dev.yml up -d       # start
 #   alembic upgrade head                          # create / update the schema (repo root)

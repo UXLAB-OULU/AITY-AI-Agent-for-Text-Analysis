@@ -38,4 +38,4 @@ Logout stores the current time as the user's `tokens_valid_after`. Every token i
 
 ## Not here yet
 
-Login rate limiting is future work (most likely in nginx).
+Login rate limiting is future work: stock Caddy has no rate limiting, so it would go into the app or need a Caddy plugin (a custom Caddy build).
