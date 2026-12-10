@@ -22,7 +22,7 @@ AITY – AI Agent for text analysis. AITY is a concept or project of automatic t
 src/
 ├── aity_desktop/   # the original Tkinter desktop app (Gemini + BERTs modes) — frozen, bug fixes only
 └── aity_web/       # the new multi-user web service — in development (FastAPI app in aity_web/api/)
-frontend/           # Vue 3 web frontend — planned
+frontend/           # Vue 3 web frontend (Vite, TypeScript, Pinia, PrimeVue) — see docs/frontend-structure.md
 tests/              # tests for aity_web, the Ollama shim and live smoke tests
 ```
 
@@ -95,6 +95,14 @@ Design notes live in [`docs/`](docs/), one note per aspect. Code docstrings only
 - [API errors](docs/api-errors.md)
 - [Cross-site protection](docs/cross-site-protection.md)
 - [Readiness check](docs/readiness.md)
+- [Session export (CSV)](docs/export.md)
+
+**Frontend**
+- [Frontend structure and how to run it](docs/frontend-structure.md)
+- [Screens and UI rules](docs/frontend-screens.md)
+- [Job polling in the browser](docs/job-polling.md)
+- [Browser-side security rules](docs/browser-side-rules.md)
+- [W7 frontend spikes](docs/frontend-spikes.md)
 
 **Data and storage**
 - [Database layer](docs/database-layer.md)
