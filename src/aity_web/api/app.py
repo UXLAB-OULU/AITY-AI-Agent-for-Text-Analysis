@@ -9,10 +9,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from aity_web.api.errors import install_exception_handlers
-from aity_web.api.middleware import STATE_CHANGING_METHODS, OriginCheckMiddleware
+from aity_web.api.middleware import (
+    STATE_CHANGING_METHODS,
+    OriginCheckMiddleware,
+    RequestIdMiddleware,
+)
 from aity_web.api.routes import api_router
 from aity_web.api.runtime import Runtime, build_runtime, close_runtime
 from aity_web.api.settings import Settings
+from aity_web.log_context import configure_logging
 from aity_web.services.sustainability import init_ecologits
 
 DOCS_URL = "/api/docs"
@@ -24,10 +29,12 @@ def create_app(settings: Settings | None = None, *, runtime: Runtime | None = No
     settings = settings if settings is not None else Settings.from_env()
 
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-        """Build the runtime (fail fast), start the job runner; on shutdown stop it, then the engine."""
-        if runtime is not None:  # injected (tests): the caller owns it
+        """Set up logging, build the runtime (fail fast), start the job runner; on shutdown stop
+        the runner, then the engine."""
+        if runtime is not None:  # injected (tests): the caller owns it and the logging
             yield
             return
+        configure_logging(settings.log_level)
         built = build_runtime(settings)
         app.state.runtime = built
         init_ecologits()
@@ -61,6 +68,7 @@ def create_app(settings: Settings | None = None, *, runtime: Runtime | None = No
             allow_methods=["GET", *sorted(STATE_CHANGING_METHODS)],
             allow_headers=["Content-Type"],
         )
+    app.add_middleware(RequestIdMiddleware)  # outermost: every answer gets an ID and a log line
     app.include_router(api_router)
     return app
 

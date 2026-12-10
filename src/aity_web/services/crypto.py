@@ -16,6 +16,8 @@ DEFAULT_MASTER_KEY_FILE = Path("/run/secrets/master.key")
 JWT_SECRET_FILE_ENV = "AITY_JWT_SECRET_FILE"
 DEFAULT_JWT_SECRET_FILE = Path("/run/secrets/jwt_secret")
 JWT_SECRET_MIN_BYTES = 32
+INVITE_CODE_FILE_ENV = "AITY_INVITE_CODE_FILE"  # no default path: unset = open registration
+INVITE_CODE_MIN_CHARS = 20
 SECRET_FILE_MAX_BYTES = 4096
 
 
@@ -113,6 +115,21 @@ def load_secrets(
     return secrets
 
 
+def load_invite_code(path: str | os.PathLike[str]) -> str:
+    """Read the sign-up invite code (ADR-005 §3.3): at least 20 characters, surrounding spaces stripped."""
+    source = Path(path)
+    raw = _read_secret_file(source, "invite code")
+    try:
+        code = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise SecretFileError(f"invite code file {source} is not UTF-8 text") from None
+    if len(code) < INVITE_CODE_MIN_CHARS:
+        raise SecretFileError(
+            f"invite code file {source} is shorter than {INVITE_CODE_MIN_CHARS} characters"
+        )
+    return code
+
+
 def _read_secret_file(path: Path, what: str) -> bytes:
     """Read a small secret file and strip surrounding whitespace."""
     try:
@@ -149,7 +166,10 @@ __all__ = [
     "Cipher",
     "CipherError",
     "FernetCipher",
+    "INVITE_CODE_FILE_ENV",
+    "INVITE_CODE_MIN_CHARS",
     "SecretFileError",
+    "load_invite_code",
     "load_jwt_secret",
     "load_master_key",
     "load_secrets",

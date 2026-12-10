@@ -1,6 +1,13 @@
 # Accounts and passwords
 
-Signup takes a username and a password only: no email, no verification, no password reset in v1. Decisions are in ADR-005.
+Signup takes a username, a password and, in production, the invite code: no email, no verification, no password reset in v1. Decisions are in ADR-005.
+
+## Invite code
+
+- Production keeps sign-up to a closed group: `POST /api/v1/auth/register` needs one shared invite code when `AITY_INVITE_CODE_FILE` is set. The production compose file always sets it; with the setting unset (development and tests) registration is open and any code is ignored.
+- The code is read once at startup from its file (at least 20 characters; see [secrets](secrets.md)). Changing it means editing the file and restarting the backend.
+- It is checked first, before the username and password rules and before any hashing, and compared in constant time. A missing or wrong code answers 403 `invalid_invite_code`, so a caller without it cannot probe which usernames exist and costs no bcrypt time.
+- Login does not use it. Anyone with the code can register; a leaked code is changed by hand.
 
 ## Rules
 
@@ -29,4 +36,4 @@ Signup takes a username and a password only: no email, no verification, no passw
 
 ## Logging in and out
 
-Tokens, the login cookie and logout are described in [login sessions](login-sessions.md). Login rate limiting is future work.
+Tokens, the login cookie and logout are described in [login sessions](login-sessions.md). Login rate limiting is future work, accepted for v1 because the invite code keeps the user group closed.

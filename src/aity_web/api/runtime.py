@@ -17,7 +17,7 @@ from aity_web.services.analysis_service import AnalysisService
 from aity_web.services.apikey_service import ApiKeyService
 from aity_web.services.auth_service import AuthService
 from aity_web.services.comparison_service import ComparisonService
-from aity_web.services.crypto import FernetCipher, load_secrets
+from aity_web.services.crypto import FernetCipher, load_invite_code, load_secrets
 from aity_web.services.document_service import DocumentService
 from aity_web.services.jobs import JobRunner
 from aity_web.services.session_service import SessionService
@@ -46,9 +46,13 @@ class Runtime:
 
 
 def build_runtime(settings: Settings) -> Runtime:
-    """Load secrets, model catalogue, engine, upload folder and services; raise if any is missing."""
+    """Load secrets (and the invite code if set), model catalogue, engine, upload folder and
+    services; raise if any is missing."""
     secrets = load_secrets(settings.master_key_file, settings.jwt_secret_file)
     cipher = FernetCipher(secrets.master_key)
+    invite_code = (  # read once; a changed file takes effect on the next restart
+        load_invite_code(settings.invite_code_file) if settings.invite_code_file else None
+    )
     registry = build_default_registry()  # a broken models.json stops startup too
     storage = UploadStorage(settings.uploads_dir)  # no AITY_UPLOADS_DIR stops startup
     storage.root.mkdir(parents=True, exist_ok=True)  # an unusable folder stops startup
@@ -62,7 +66,7 @@ def build_runtime(settings: Settings) -> Runtime:
         uow_factory=uow_factory,
         registry=registry,
         storage=storage,
-        auth_service=AuthService(uow_factory),
+        auth_service=AuthService(uow_factory, invite_code=invite_code),
         apikey_service=apikey_service,
         session_service=SessionService(uow_factory, storage, jobs=jobs),
         document_service=DocumentService(uow_factory, storage, jobs=jobs),

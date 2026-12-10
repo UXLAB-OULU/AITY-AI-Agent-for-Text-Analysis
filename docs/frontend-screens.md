@@ -6,7 +6,7 @@ The layout follows NotebookLM: a home page of sessions, and a workspace per sess
 
 | Route | Page |
 |---|---|
-| `/login` | Log in / Create account |
+| `/login` | Log in / Create account; Create account always shows an "Invite code" field (the server decides whether it is needed; a wrong or missing code is shown under the field) |
 | `/` | Sessions home: grid or list, search by name in the browser, newest first as the API returns them |
 | `/sessions/:sid` | Workspace with the results list |
 | `/sessions/:sid/analyses/:aid`, `/comparisons/:cid`, `/syntheses/:yid` | Workspace with one result open; the tabs are hidden and a back link returns to the list |

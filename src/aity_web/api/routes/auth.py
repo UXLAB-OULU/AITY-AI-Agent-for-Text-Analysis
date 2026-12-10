@@ -14,13 +14,15 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post(
     "/register", status_code=201, response_model=UserOut,
-    responses={409: {"model": ErrorOut}, 422: {"model": ErrorOut}},
+    responses={403: {"model": ErrorOut}, 409: {"model": ErrorOut}, 422: {"model": ErrorOut}},
 )
 async def register(
     body: AccountIn, response: Response, auth: AuthServiceDep, runtime: RuntimeDep
 ) -> UserOut:
-    """Create an account and log it in (sets the session cookie)."""
-    user = await auth.register(username=body.username, password=body.password)
+    """Create an account and log it in (sets the session cookie); 403 without the invite code."""
+    user = await auth.register(
+        username=body.username, password=body.password, invite_code=body.invite_code
+    )
     set_session_cookie(response, create_token(user.id, runtime.jwt_secret))
     return UserOut.from_domain(user)
 

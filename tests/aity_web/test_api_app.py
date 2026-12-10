@@ -41,6 +41,24 @@ def _assert_error(response, status: int, code: str) -> dict:
     return body["error"]
 
 
+@pytest.fixture(autouse=True)
+def _restore_logging():
+    """Startup calls configure_logging(); put the root and uvicorn loggers back afterwards."""
+    root = logging.getLogger()
+    saved = (list(root.handlers), root.level)
+    names = ("uvicorn", "uvicorn.error", "uvicorn.access", "httpx", "httpcore")
+    others = {n: (list(logging.getLogger(n).handlers), logging.getLogger(n).propagate,
+                  logging.getLogger(n).disabled, logging.getLogger(n).level) for n in names}
+    yield
+    root.handlers[:] = saved[0]
+    root.setLevel(saved[1])
+    for n, (handlers, propagate, disabled, level) in others.items():
+        logger = logging.getLogger(n)
+        logger.handlers[:] = handlers
+        logger.propagate, logger.disabled = propagate, disabled
+        logger.setLevel(level)
+
+
 @pytest.fixture
 def secret_files(tmp_path):
     master = tmp_path / "master.key"
@@ -130,6 +148,45 @@ async def test_startup_fails_with_short_jwt_secret(secret_files):
     jwt.write_bytes(b"short")
     app = create_app(Settings(master_key_file=master, jwt_secret_file=jwt, database_url=DB_URL))
     with pytest.raises(SecretFileError, match="JWT secret"):
+        async with app.router.lifespan_context(app):
+            pass
+
+
+async def test_startup_reads_the_invite_code_and_sets_up_logging(secret_files, tmp_path):
+    master, jwt = secret_files
+    invite = tmp_path / "invite_code"
+    invite.write_text("i" * 24 + "\n")
+    app = create_app(Settings(
+        master_key_file=master, jwt_secret_file=jwt, database_url=DB_URL,
+        uploads_dir=tmp_path / "uploads", invite_code_file=invite, log_level="WARNING",
+    ))
+    async with app.router.lifespan_context(app):
+        assert app.state.runtime.auth_service.invite_required is True
+        ours = [h for h in logging.getLogger().handlers if getattr(h, "_aity_handler", False)]
+        assert len(ours) == 1 and logging.getLogger().level == logging.WARNING
+
+
+async def test_startup_without_invite_setting_leaves_registration_open(secret_files, tmp_path):
+    master, jwt = secret_files
+    app = create_app(Settings(
+        master_key_file=master, jwt_secret_file=jwt, database_url=DB_URL,
+        uploads_dir=tmp_path / "uploads",
+    ))
+    async with app.router.lifespan_context(app):
+        assert app.state.runtime.auth_service.invite_required is False
+
+
+@pytest.mark.parametrize("content", [None, b"", b"too-short", b"\xff" * 30])
+async def test_startup_fails_with_missing_or_bad_invite_code(secret_files, tmp_path, content):
+    master, jwt = secret_files
+    invite = tmp_path / "invite_code"
+    if content is not None:
+        invite.write_bytes(content)
+    app = create_app(Settings(
+        master_key_file=master, jwt_secret_file=jwt, database_url=DB_URL,
+        uploads_dir=tmp_path / "uploads", invite_code_file=invite,
+    ))
+    with pytest.raises(SecretFileError, match="invite code"):
         async with app.router.lifespan_context(app):
             pass
 

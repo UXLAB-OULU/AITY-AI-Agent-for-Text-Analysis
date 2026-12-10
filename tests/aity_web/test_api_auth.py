@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import os
 from datetime import datetime, timedelta, timezone
 from http.cookies import SimpleCookie
@@ -15,9 +16,10 @@ from aity_web.api.cookies import SESSION_COOKIE
 from aity_web.api.settings import Settings
 from aity_web.api.tokens import create_token
 from aity_web.repositories.memory import InMemoryStore
+from aity_web.services.auth_service import AuthService
 
 from _api_fixtures import PASSWORD, assert_error, client_for, make_runtime, register
-from _service_fixtures import StepClock
+from _service_fixtures import TEST_BCRYPT_ROUNDS, StepClock
 
 pytestmark = pytest.mark.asyncio
 
@@ -292,5 +294,65 @@ async def test_same_origin_browser_login_passes(client):
         f"{AUTH}/register",
         json={"username": "mintu", "password": PASSWORD},
         headers={"Sec-Fetch-Site": "same-origin", "Origin": "https://test"},
+    )
+    assert response.status_code == 201
+
+
+# --- invite code (ADR-005 §3.3) ---
+
+INVITE = "invite-code-for-api-tests"
+
+
+@pytest_asyncio.fixture
+async def closed_client(store):
+    runtime = dataclasses.replace(
+        make_runtime(store),
+        auth_service=AuthService(store.uow_factory, bcrypt_rounds=TEST_BCRYPT_ROUNDS, invite_code=INVITE),
+    )
+    async with client_for(create_app(Settings(), runtime=runtime)) as c:
+        yield c
+
+
+@pytest.mark.parametrize("extra", [{}, {"invite_code": None}, {"invite_code": "wrong"}, {"invite_code": ""}])
+async def test_register_without_the_right_code_is_403(closed_client, store, extra):
+    response = await closed_client.post(
+        f"{AUTH}/register", json={"username": "mintu", "password": PASSWORD, **extra}
+    )
+    error = assert_error(response, 403, "invalid_invite_code")
+    assert INVITE not in error["message"]
+    assert "set-cookie" not in response.headers
+    async with store.uow_factory() as uow:
+        assert await uow.users.get_by_username(username="mintu") is None
+
+
+async def test_register_with_the_code_is_201_and_logs_in(closed_client):
+    response = await closed_client.post(
+        f"{AUTH}/register", json={"username": "mintu", "password": PASSWORD, "invite_code": INVITE}
+    )
+    assert response.status_code == 201, response.text
+    assert (await closed_client.get(f"{AUTH}/me")).json()["username"] == "mintu"
+
+
+async def test_invite_code_comes_before_the_account_rules(closed_client):
+    response = await closed_client.post(
+        f"{AUTH}/register", json={"username": "bad name", "password": "x", "invite_code": "nope"}
+    )
+    assert_error(response, 403, "invalid_invite_code")
+
+
+async def test_login_ignores_the_invite_code(closed_client):
+    await closed_client.post(
+        f"{AUTH}/register", json={"username": "mintu", "password": PASSWORD, "invite_code": INVITE}
+    )
+    for extra in ({}, {"invite_code": "wrong"}):
+        response = await closed_client.post(
+            f"{AUTH}/login", json={"username": "mintu", "password": PASSWORD, **extra}
+        )
+        assert response.status_code == 200, response.text
+
+
+async def test_open_server_ignores_an_invite_code(client):
+    response = await client.post(
+        f"{AUTH}/register", json={"username": "mintu", "password": PASSWORD, "invite_code": "x"}
     )
     assert response.status_code == 201

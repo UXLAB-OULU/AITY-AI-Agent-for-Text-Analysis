@@ -21,7 +21,7 @@ After signup or login the browser holds a signed token in a cookie; every protec
 
 | Route | Result |
 |---|---|
-| `POST /api/v1/auth/register` | 201, creates the account, sets the cookie (logged in) |
+| `POST /api/v1/auth/register` | 201, creates the account, sets the cookie (logged in); 403 `invalid_invite_code` without the right invite code when one is required ([accounts](authentication.md)) |
 | `POST /api/v1/auth/login` | 200, sets a new cookie; wrong name or password gives 401 `invalid_credentials` |
 | `GET /api/v1/auth/me` | 200 with the user, or 401 `not_authenticated`; the frontend calls it on page load |
 | `POST /api/v1/auth/logout` | 204, clears the cookie and revokes the user's tokens; always succeeds |
@@ -38,4 +38,4 @@ Logout stores the current time as the user's `tokens_valid_after`. Every token i
 
 ## Not here yet
 
-Login rate limiting is future work: stock Caddy has no rate limiting, so it would go into the app or need a Caddy plugin (a custom Caddy build).
+Login rate limiting is future work: stock Caddy has no rate limiting, so it would go into the app or need a Caddy plugin (a custom Caddy build). Accepted for v1: sign-up needs the invite code, so only a closed group has accounts.

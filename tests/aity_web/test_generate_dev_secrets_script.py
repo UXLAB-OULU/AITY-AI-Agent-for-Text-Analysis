@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from aity_web.services.crypto import FernetCipher, load_secrets
+from aity_web.services.crypto import FernetCipher, load_invite_code, load_secrets
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "generate_dev_secrets.py"
 _spec = importlib.util.spec_from_file_location("generate_dev_secrets_script", SCRIPT)
@@ -27,13 +27,16 @@ def test_writes_secrets_the_loaders_accept(tmp_path, capsys):
     printed = capsys.readouterr().out
     assert f"AITY_MASTER_KEY_FILE={out / 'master.key'}" in printed
     assert f"AITY_JWT_SECRET_FILE={out / 'jwt_secret'}" in printed
+    assert f"AITY_INVITE_CODE_FILE={out / 'invite_code'}" in printed
+    invite = load_invite_code(out / "invite_code")
     assert secrets.master_key.decode() not in printed and secrets.jwt_secret.decode() not in printed
+    assert invite not in printed
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
 def test_files_are_owner_only(tmp_path):
     assert gen.main(["--out-dir", str(tmp_path)]) == 0
-    for name in ("master.key", "jwt_secret"):
+    for name in ("master.key", "jwt_secret", "invite_code"):
         assert stat.S_IMODE((tmp_path / name).stat().st_mode) == 0o600
 
 
@@ -47,7 +50,20 @@ def test_refuses_to_overwrite_without_force(tmp_path, capsys):
 
 def test_force_replaces_both(tmp_path):
     assert gen.main(["--out-dir", str(tmp_path)]) == 0
-    before = {n: (tmp_path / n).read_bytes() for n in ("master.key", "jwt_secret")}
+    before = {n: (tmp_path / n).read_bytes() for n in ("master.key", "jwt_secret", "invite_code")}
     assert gen.main(["--out-dir", str(tmp_path), "--force"]) == 0
     assert all((tmp_path / n).read_bytes() != b for n, b in before.items())
     load_secrets(tmp_path / "master.key", tmp_path / "jwt_secret")
+
+
+def test_adds_only_the_missing_files(tmp_path, capsys):
+    assert gen.main(["--out-dir", str(tmp_path)]) == 0
+    before = {n: (tmp_path / n).read_bytes() for n in ("master.key", "jwt_secret")}
+    (tmp_path / "invite_code").unlink()
+    capsys.readouterr()
+    assert gen.main(["--out-dir", str(tmp_path)]) == 0
+    assert {n: (tmp_path / n).read_bytes() for n in before} == before  # kept
+    load_invite_code(tmp_path / "invite_code")
+    printed = capsys.readouterr().out
+    assert f"AITY_MASTER_KEY_FILE={tmp_path / 'master.key'}  # kept" in printed
+    assert f"AITY_INVITE_CODE_FILE={tmp_path / 'invite_code'}\n" in printed

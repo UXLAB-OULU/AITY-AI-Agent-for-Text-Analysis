@@ -11,65 +11,64 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/client'
+import {
+  accountErrorTarget,
+  type AccountMode,
+  INVITE_CODE_MAX,
+  PASSWORD_MAX,
+  validateAccount,
+} from '@/lib/accountForm'
 import { errorText } from '@/lib/messages'
 import { useAuthStore } from '@/stores/auth'
-
-const USERNAME = /^[A-Za-z0-9]+$/
-const PASSWORD_MIN = 8
-const PASSWORD_MAX = 100
 
 const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
 
-const mode = ref<'login' | 'register'>('login')
+const mode = ref<AccountMode>('login')
 const username = ref('')
 const password = ref('')
+const inviteCode = ref('')
 const busy = ref(false)
 const formError = ref<string | null>(null)
 const usernameError = ref<string | null>(null)
 const passwordError = ref<string | null>(null)
+const inviteCodeError = ref<string | null>(null)
 
-watch(mode, () => {
-  formError.value = usernameError.value = passwordError.value = null
-})
+function clearErrors(): void {
+  formError.value = usernameError.value = passwordError.value = inviteCodeError.value = null
+}
+
+watch(mode, clearErrors)
 
 const submitLabel = computed(() => (mode.value === 'login' ? 'Log in' : 'Create account'))
 
-/** Register checks the rules before sending; login sends as typed (one answer for any mismatch). */
 function validate(): boolean {
-  usernameError.value = passwordError.value = null
-  if (!username.value) usernameError.value = 'Enter a username.'
-  else if (mode.value === 'register' && !USERNAME.test(username.value))
-    usernameError.value = 'Letters and digits only.'
-  if (!password.value) passwordError.value = 'Enter a password.'
-  else if (
-    mode.value === 'register' &&
-    (password.value.length < PASSWORD_MIN || password.value.length > PASSWORD_MAX)
-  )
-    passwordError.value = `Use ${PASSWORD_MIN}–${PASSWORD_MAX} characters.`
-  return !usernameError.value && !passwordError.value
+  const errors = validateAccount(mode.value, {
+    username: username.value,
+    password: password.value,
+    inviteCode: inviteCode.value,
+  })
+  usernameError.value = errors.username ?? null
+  passwordError.value = errors.password ?? null
+  return !errors.username && !errors.password
 }
 
 async function submit(): Promise<void> {
-  formError.value = null
+  clearErrors()
   if (!validate()) return
   busy.value = true
   try {
     if (mode.value === 'login') await auth.login(username.value, password.value)
-    else await auth.register(username.value, password.value)
+    else await auth.register(username.value, password.value, inviteCode.value.trim())
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
     await router.replace(redirect.startsWith('/') ? redirect : '/')
   } catch (error) {
-    if (error instanceof ApiError && error.code === 'invalid_credentials')
-      formError.value = 'Wrong username or password.'
-    else if (error instanceof ApiError && error.code === 'username_taken')
-      usernameError.value = 'That username is taken. Try another.'
-    else if (error instanceof ApiError && error.code === 'invalid_username')
-      usernameError.value = error.message
-    else if (error instanceof ApiError && error.code === 'invalid_password')
-      passwordError.value = error.message
-    else formError.value = errorText(error)
+    const target = error instanceof ApiError ? accountErrorTarget(error.code, error.message) : null
+    if (target?.field === 'username') usernameError.value = target.text
+    else if (target?.field === 'password') passwordError.value = target.text
+    else if (target?.field === 'inviteCode') inviteCodeError.value = target.text
+    else formError.value = target?.text ?? errorText(error)
   } finally {
     busy.value = false
   }
@@ -119,6 +118,18 @@ async function submit(): Promise<void> {
           />
           <span v-if="passwordError" class="help err">{{ passwordError }}</span>
           <span v-else-if="mode === 'register'" class="help">Use 8–100 characters.</span>
+        </label>
+        <label v-if="mode === 'register'" class="field">
+          Invite code
+          <InputText
+            v-model="inviteCode"
+            autocomplete="off"
+            :invalid="!!inviteCodeError"
+            :maxlength="INVITE_CODE_MAX"
+            fluid
+          />
+          <span v-if="inviteCodeError" class="help err">{{ inviteCodeError }}</span>
+          <span v-else class="help">From the person who invited you.</span>
         </label>
         <Message v-if="formError" severity="error" size="small">{{ formError }}</Message>
         <Button type="submit" :label="submitLabel" :loading="busy" fluid />

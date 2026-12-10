@@ -29,6 +29,8 @@ Tests pass a ready-made runtime built on the in-memory fakes instead, so they ne
 | `AITY_MAX_UPLOAD_MB` | 20 | largest file accepted by an upload, 1 to 200 MB (see [document upload](document-upload.md)) |
 | `AITY_CORS_ORIGINS` | empty | extra exact origins allowed to call the API (see [cross-site protection](cross-site-protection.md)) |
 | `AITY_API_DOCS` | off | turns on Swagger UI at `/api/docs` and the schema at `/api/openapi.json`; keep it off in production |
+| `AITY_INVITE_CODE_FILE` | none (open registration) | sign-up invite code file (see [accounts](authentication.md)) |
+| `AITY_LOG_LEVEL` | INFO | log level (see [logging](logging.md)) |
 
 ## Routes
 

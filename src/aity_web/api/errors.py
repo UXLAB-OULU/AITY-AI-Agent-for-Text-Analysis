@@ -26,6 +26,7 @@ from aity_web.services.apikey_service import (
 )
 from aity_web.services.auth_service import (
     InvalidCredentialsError,
+    InvalidInviteCodeError,
     InvalidUsernameError,
     RegistrationError,
     UsernameTakenError,
@@ -202,6 +203,11 @@ async def _invalid_credentials(request: Request, exc: InvalidCredentialsError) -
     return error_response(401, "invalid_credentials", "Invalid username or password.")
 
 
+async def _invalid_invite_code(request: Request, exc: InvalidInviteCodeError) -> JSONResponse:
+    """Sign-up without the right invite code (ADR-005 §3.3); the message never repeats it."""
+    return error_response(403, "invalid_invite_code", "The invite code is missing or wrong.")
+
+
 async def _username_taken(request: Request, exc: UsernameTakenError) -> JSONResponse:
     """Signup with a taken username; the message does not repeat the name."""
     return error_response(409, "username_taken", "This username is already taken.")
@@ -277,6 +283,7 @@ def install_exception_handlers(app: FastAPI) -> None:
         (ApiKeyError, _api_key_error),
         (ProviderError, _provider_error),
         (InvalidCredentialsError, _invalid_credentials),
+        (InvalidInviteCodeError, _invalid_invite_code),
         (UsernameTakenError, _username_taken),
         (RegistrationError, _registration_error),
         (DocumentRejectedError, _document_rejected),

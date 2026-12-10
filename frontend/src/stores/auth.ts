@@ -29,8 +29,8 @@ export const useAuthStore = defineStore('auth', () => {
     checked.value = true
   }
 
-  async function register(username: string, password: string): Promise<void> {
-    user.value = await authApi.register(username, password)
+  async function register(username: string, password: string, inviteCode = ''): Promise<void> {
+    user.value = await authApi.register(username, password, inviteCode)
     checked.value = true
   }
 

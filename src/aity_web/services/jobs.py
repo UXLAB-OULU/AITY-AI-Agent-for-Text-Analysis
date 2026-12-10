@@ -14,6 +14,7 @@ from types import MappingProxyType
 from typing import Literal, Protocol
 from uuid import UUID
 
+from aity_web.log_context import job_id_var
 from aity_web.services._common import Clock, utc_now
 
 log = logging.getLogger(__name__)
@@ -570,7 +571,11 @@ class JobRunner:
     # --- inside the task ---
 
     async def _run(self, job: Job, run: RunFn) -> None:
-        """Wait for the provider's permit if it has a limit, then execute."""
+        """Wait for the provider's permit if it has a limit, then execute.
+
+        The task's log lines carry the job ID (and the submitting request's ID, inherited).
+        """
+        job_id_var.set(str(job.job_id))  # the task has its own context copy
         try:
             semaphore = self._semaphores.get(job.provider)
             if semaphore is None:

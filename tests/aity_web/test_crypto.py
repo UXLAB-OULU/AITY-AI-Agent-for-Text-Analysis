@@ -15,8 +15,10 @@ from aity_web.services.crypto import (
     SECRET_FILE_MAX_BYTES,
     Cipher,
     CipherError,
+    INVITE_CODE_MIN_CHARS,
     FernetCipher,
     SecretFileError,
+    load_invite_code,
     load_jwt_secret,
     load_master_key,
     load_secrets,
@@ -202,3 +204,29 @@ def test_load_secrets_fails_if_either_is_missing(tmp_path, key):
 def test_jwt_secret_must_differ_from_master_key(tmp_path, key):
     with pytest.raises(SecretFileError, match="different"):
         load_secrets(write(tmp_path / "k", key), write(tmp_path / "j", key))
+
+
+# --- invite code ---
+
+
+def test_invite_code_is_read_and_stripped(tmp_path):
+    code = "Ab3-" * 6
+    assert load_invite_code(write(tmp_path / "invite_code", f"  {code}\n".encode())) == code
+
+
+def test_short_invite_code_is_refused_without_leaking(tmp_path):
+    short = "x" * (INVITE_CODE_MIN_CHARS - 1)
+    with pytest.raises(SecretFileError, match="shorter than 20") as info:
+        load_invite_code(write(tmp_path / "invite_code", short.encode()))
+    assert short not in str(info.value)
+
+
+@pytest.mark.parametrize("content", [b"", b"   \n", b"\xff\xfe" * 20])
+def test_empty_or_binary_invite_code_is_refused(tmp_path, content):
+    with pytest.raises(SecretFileError, match="invite code"):
+        load_invite_code(write(tmp_path / "invite_code", content))
+
+
+def test_missing_invite_code_names_the_path(tmp_path):
+    with pytest.raises(SecretFileError, match="invite_code"):
+        load_invite_code(tmp_path / "invite_code")

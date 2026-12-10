@@ -14,6 +14,7 @@ Every route answers errors with the same body:
 |---|---|---|
 | Not logged in, or the login is invalid, expired or revoked | 401 | `not_authenticated` |
 | Wrong username or password | 401 | `invalid_credentials` |
+| Missing or wrong invite code at signup (only when one is required) | 403 | `invalid_invite_code` |
 | Username taken at signup | 409 | `username_taken` |
 | Username or password breaks the account rules | 422 | `invalid_username`, `invalid_password` |
 | Row missing or owned by someone else | 404 | `not_found` |

@@ -29,8 +29,10 @@ export const authApi = {
   me: () => request<UserOut>('GET', '/auth/me', { allow401: true }),
   login: (username: string, password: string) =>
     request<UserOut>('POST', '/auth/login', { body: { username, password }, allow401: true }),
-  register: (username: string, password: string) =>
-    request<UserOut>('POST', '/auth/register', { body: { username, password } }),
+  register: (username: string, password: string, inviteCode: string) =>
+    request<UserOut>('POST', '/auth/register', {
+      body: { username, password, invite_code: inviteCode || null },
+    }),
   logout: () => request<void>('POST', '/auth/logout', { allow401: true }),
 }
 

@@ -109,3 +109,18 @@ def test_upload_limit_rejects_bad_values(bad):
 def test_upload_limit_checked_when_built_directly():
     with pytest.raises(SettingsError, match="upload limit"):
         Settings(max_upload_bytes=0)
+
+
+def test_invite_code_file_and_log_level():
+    s = Settings.from_env({"AITY_INVITE_CODE_FILE": " /run/secrets/invite_code ", "AITY_LOG_LEVEL": "debug"})
+    assert s.invite_code_file == Path("/run/secrets/invite_code")
+    assert s.log_level == "DEBUG"
+    assert Settings.from_env({}).invite_code_file is None  # unset: registration open
+    assert Settings.from_env({}).log_level == "INFO"
+
+
+def test_log_level_rejects_unknown_values():
+    with pytest.raises(SettingsError, match="AITY_LOG_LEVEL"):
+        Settings.from_env({"AITY_LOG_LEVEL": "loud"})
+    with pytest.raises(SettingsError):
+        Settings(log_level="trace")

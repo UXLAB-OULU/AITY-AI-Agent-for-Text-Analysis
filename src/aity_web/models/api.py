@@ -96,13 +96,17 @@ class ReadyOut(BaseModel):
 
 
 class AccountIn(BaseModel):
-    """Register or log in; the account rules are checked by the service, not here."""
+    """Register or log in; the account rules are checked by the service, not here.
+
+    invite_code is read by register only (when the server requires one); login ignores it.
+    """
 
     model_config = _REQUEST
 
     # generous bounds only cap the body size; 8-100 and 1-64 are AuthService's rules
     username: str = Field(max_length=256)
     password: str = Field(max_length=1024, repr=False)
+    invite_code: str | None = Field(default=None, max_length=256, repr=False)
 
 
 class UserOut(BaseModel):

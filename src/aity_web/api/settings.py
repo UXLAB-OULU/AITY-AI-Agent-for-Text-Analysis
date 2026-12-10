@@ -9,7 +9,12 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from aity_web.db.engine import DATABASE_URL_ENV
-from aity_web.services.crypto import JWT_SECRET_FILE_ENV, MASTER_KEY_FILE_ENV
+from aity_web.log_context import DEFAULT_LOG_LEVEL, LOG_LEVEL_ENV, parse_log_level
+from aity_web.services.crypto import (
+    INVITE_CODE_FILE_ENV,
+    JWT_SECRET_FILE_ENV,
+    MASTER_KEY_FILE_ENV,
+)
 from aity_web.services.upload_storage import UPLOADS_DIR_ENV
 
 CORS_ORIGINS_ENV = "AITY_CORS_ORIGINS"
@@ -40,14 +45,20 @@ class Settings:
     docs_enabled: bool = False
     uploads_dir: Path | None = None
     max_upload_bytes: int = DEFAULT_MAX_UPLOAD_MB * MIB
+    invite_code_file: Path | None = None  # None: registration is open (development and tests)
+    log_level: str = DEFAULT_LOG_LEVEL
 
     def __post_init__(self) -> None:
-        """Normalise and check the CORS origins; check the upload limit."""
+        """Normalise and check the CORS origins; check the upload limit and the log level."""
         object.__setattr__(
             self, "cors_origins", tuple(parse_origin_setting(o) for o in self.cors_origins)
         )
         if not 0 < self.max_upload_bytes <= MAX_UPLOAD_MB_CEILING * MIB:
             raise SettingsError(f"the upload limit must be 1 to {MAX_UPLOAD_MB_CEILING} MB")
+        try:
+            object.__setattr__(self, "log_level", parse_log_level(self.log_level))
+        except ValueError as exc:
+            raise SettingsError(str(exc)) from None
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
@@ -65,6 +76,8 @@ class Settings:
             max_upload_bytes=MIB * _parse_megabytes(
                 MAX_UPLOAD_MB_ENV, env.get(MAX_UPLOAD_MB_ENV, "")
             ),
+            invite_code_file=_optional_path(env.get(INVITE_CODE_FILE_ENV)),
+            log_level=env.get(LOG_LEVEL_ENV, ""),
         )
 
 

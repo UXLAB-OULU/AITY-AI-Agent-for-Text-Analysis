@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import secrets
 from datetime import datetime, timezone
@@ -39,6 +40,14 @@ class InvalidCredentialsError(AuthError):
     def __init__(self) -> None:
         """Create the error with its fixed, user-safe message."""
         super().__init__("invalid username or password")
+
+
+class InvalidInviteCodeError(AuthError):
+    """Registration needs an invite code and the one given is missing or wrong."""
+
+    def __init__(self) -> None:
+        """Create the error with its fixed message; it never repeats the code."""
+        super().__init__("the invite code is missing or wrong")
 
 
 class UsernameTakenError(AuthError):
@@ -81,11 +90,24 @@ def _password_ok(password: str) -> bool:
 class AuthService:
     """Creates accounts and checks passwords with libpass bcrypt_sha256."""
 
-    def __init__(self, uow_factory: UowFactory, *, bcrypt_rounds: int = DEFAULT_ROUNDS) -> None:
-        """Create the service; builds the dummy hash once, at the configured cost."""
+    def __init__(
+        self,
+        uow_factory: UowFactory,
+        *,
+        bcrypt_rounds: int = DEFAULT_ROUNDS,
+        invite_code: str | None = None,
+    ) -> None:
+        """Create the service; builds the dummy hash once, at the configured cost.
+
+        With an invite_code, register() accepts only callers who give it (ADR-005 §3.3);
+        None leaves registration open (development and tests).
+        """
         if not MIN_ROUNDS <= bcrypt_rounds <= MAX_ROUNDS:
             raise ValueError(f"bcrypt_rounds must be {MIN_ROUNDS}-{MAX_ROUNDS}, got {bcrypt_rounds}")
+        if invite_code is not None and not invite_code:
+            raise ValueError("invite_code must not be empty; use None for open registration")
         self._uow_factory = uow_factory
+        self._invite_code = invite_code.encode("utf-8") if invite_code is not None else None
         self._rounds = bcrypt_rounds
         self._ctx = CryptContext(schemes=["bcrypt_sha256"], bcrypt_sha256__rounds=bcrypt_rounds)
         # checked when the username does not exist, so both login failures cost one hash check
@@ -96,8 +118,18 @@ class AuthService:
         """The bcrypt cost used for new hashes."""
         return self._rounds
 
-    async def register(self, *, username: str, password: str) -> User:
-        """Create an account; RegistrationError for bad input, UsernameTakenError if taken."""
+    @property
+    def invite_required(self) -> bool:
+        """True if register() needs the invite code."""
+        return self._invite_code is not None
+
+    async def register(
+        self, *, username: str, password: str, invite_code: str | None = None
+    ) -> User:
+        """Create an account; InvalidInviteCodeError first, then RegistrationError for bad
+        input, UsernameTakenError if taken."""
+        if not self._invite_ok(invite_code):  # before the other checks and before any hashing
+            raise InvalidInviteCodeError()
         if not _username_ok(username):
             raise InvalidUsernameError(f"username must be 1-{USERNAME_MAX} letters or digits")
         if not _password_ok(password):
@@ -112,6 +144,14 @@ class AuthService:
                 raise UsernameTakenError(f"username {username!r} is taken") from exc
             await uow.commit()
         return user
+
+    def _invite_ok(self, given: str | None) -> bool:
+        """True if no code is required, or the given one matches (constant-time comparison)."""
+        if self._invite_code is None:
+            return True
+        if not isinstance(given, str):
+            return False
+        return hmac.compare_digest(given.encode("utf-8"), self._invite_code)
 
     async def authenticate(self, *, username: str, password: str) -> User:
         """Return the user for a correct username and password; else InvalidCredentialsError."""
@@ -185,6 +225,7 @@ __all__ = [
     "AuthError",
     "AuthService",
     "InvalidCredentialsError",
+    "InvalidInviteCodeError",
     "InvalidPasswordError",
     "InvalidUsernameError",
     "RegistrationError",

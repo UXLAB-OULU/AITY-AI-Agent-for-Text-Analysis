@@ -18,6 +18,7 @@ from aity_web.services.auth_service import (
     PASSWORD_MAX,
     AuthService,
     InvalidCredentialsError,
+    InvalidInviteCodeError,
     InvalidPasswordError,
     InvalidUsernameError,
     RegistrationError,
@@ -311,3 +312,64 @@ async def test_logout_unknown_user_is_not_found(svc):
 async def test_utc_needs_an_aware_time():
     with pytest.raises(ValueError):
         mod.utc(datetime(2026, 12, 3, 10, 0))
+
+
+# --- invite code (ADR-005 §3.3) ---
+
+INVITE = "invite-code-for-tests-0001"
+
+
+@pytest.fixture
+def closed(store):
+    return AuthService(store.uow_factory, bcrypt_rounds=TEST_BCRYPT_ROUNDS, invite_code=INVITE)
+
+
+async def test_open_registration_needs_no_code(svc):
+    assert svc.invite_required is False
+    await svc.register(username="mintu", password=PW)
+    await svc.register(username="other", password=PW, invite_code="anything")
+
+
+async def test_right_code_registers(closed):
+    assert closed.invite_required is True
+    user = await closed.register(username="mintu", password=PW, invite_code=INVITE)
+    assert user.username == "mintu"
+
+
+@pytest.mark.parametrize("given", [None, "", "wrong", INVITE[:-1], INVITE + "x", INVITE.upper(), f" {INVITE}"])
+async def test_missing_or_wrong_code_is_refused_before_hashing(closed, store, thread_calls, given):
+    with pytest.raises(InvalidInviteCodeError) as info:
+        await closed.register(username="mintu", password=PW, invite_code=given)
+    assert thread_calls == []  # no hash computed
+    assert INVITE not in str(info.value)
+    async with store.uow_factory() as uow:
+        assert await uow.users.get_by_username(username="mintu") is None
+
+
+async def test_code_is_checked_before_the_username_and_password_rules(closed):
+    with pytest.raises(InvalidInviteCodeError):
+        await closed.register(username="bad name!", password="short", invite_code="wrong")
+
+
+async def test_login_does_not_need_the_code(closed):
+    await closed.register(username="mintu", password=PW, invite_code=INVITE)
+    assert (await closed.authenticate(username="mintu", password=PW)).username == "mintu"
+
+
+async def test_code_is_compared_in_constant_time(closed, monkeypatch):
+    calls = []
+    real = mod.hmac.compare_digest
+
+    def spy(a, b):
+        calls.append((a, b))
+        return real(a, b)
+
+    monkeypatch.setattr(mod.hmac, "compare_digest", spy)
+    with pytest.raises(InvalidInviteCodeError):
+        await closed.register(username="mintu", password=PW, invite_code="wrong")
+    assert calls == [(b"wrong", INVITE.encode())]
+
+
+async def test_empty_invite_code_setting_is_refused(store):
+    with pytest.raises(ValueError, match="invite_code"):
+        AuthService(store.uow_factory, bcrypt_rounds=TEST_BCRYPT_ROUNDS, invite_code="")
