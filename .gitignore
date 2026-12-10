@@ -7,3 +7,4 @@ src/aity_desktop/output/
 .env
 var/
 .vscode/
+.claude/
