@@ -21,4 +21,4 @@ The backend turns the readings into energy and CO2e. Keeping the formula in the 
 - CPU time is attributed to a single call only because AITY Built-in runs one job at a time. The backend's job runner is the main guarantee; the Ollama server is also set to one request at a time (`OLLAMA_NUM_PARALLEL=1`) against callers outside the backend.
 - The model stays loaded (`OLLAMA_KEEP_ALIVE=-1`) and is not pre-warmed, so the first Built-in job after a deploy includes the model load in its time and its estimate.
 
-The Ollama container settings are in `docker/ollama/compose.snippet.yml`; the reasons are in ADR-008.
+The Ollama container settings are in the `ollama` service of `docker-compose.yml`; the reasons are in ADR-008.

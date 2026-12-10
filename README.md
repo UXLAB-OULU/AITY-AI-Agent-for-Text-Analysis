@@ -95,6 +95,7 @@ Design notes live in [`docs/`](docs/), one note per aspect. Code docstrings only
 - [API errors](docs/api-errors.md)
 - [Cross-site protection](docs/cross-site-protection.md)
 - [Readiness check](docs/readiness.md)
+- [Logging and request IDs](docs/logging.md)
 - [Session export (CSV)](docs/export.md)
 
 **Frontend**
@@ -119,7 +120,10 @@ Design notes live in [`docs/`](docs/), one note per aspect. Code docstrings only
 - [Accounts and passwords](docs/authentication.md)
 - [Login sessions: token, cookie and logout](docs/login-sessions.md)
 - [API keys (bring your own key)](docs/api-keys.md)
-- [Secrets: master key and JWT secret](docs/secrets.md)
+- [Secrets: master key, JWT secret and invite code](docs/secrets.md)
+
+**Deployment**
+- [Images and compose stack](docs/deployment.md)
 
 ## How to use (desktop app)
 

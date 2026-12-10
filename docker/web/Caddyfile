@@ -1,0 +1,72 @@
+# AITY web server (W8). Serves the built Vue app from /srv, forwards /api/* to the backend,
+# gets the HTTPS certificate and sets the browser headers (ADR-005 §6.6).
+# Rules explained in docs/deployment.md, docs/browser-side-rules.md,
+# docs/cross-site-protection.md and docs/document-upload.md.
+#
+# Environment (set by docker-compose.yml):
+#   AITY_SITE_ADDRESS      aity.tungo-dev.com (HTTPS) or http://localhost (local, no TLS)
+#   AITY_ACME_CA           Let's Encrypt directory URL; staging for the first deploy
+#   AITY_HSTS_MAX_AGE      seconds; one day first, a year once HTTPS is stable
+#   AITY_REQUEST_BODY_MAX  set by entrypoint.sh from AITY_MAX_UPLOAD_MB
+
+{
+	admin off
+	# Let's Encrypt only (the CAA record allows no other CA); no email (W7 decision 43)
+	acme_ca {$AITY_ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$AITY_SITE_ADDRESS} {
+	encode zstd gzip
+
+	# --- headers on every answer ---
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# HSTS only over HTTPS (the local http://localhost stack gets none); no preload
+	@https protocol https
+	header @https Strict-Transport-Security "max-age={$AITY_HSTS_MAX_AGE:86400}"
+
+	# CSP for the app (everything but /api/*); upgrade-insecure-requests only over HTTPS
+	@app_http {
+		not path /api/*
+		not protocol https
+	}
+	@app_https {
+		not path /api/*
+		protocol https
+	}
+	header @app_http Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	header @app_https Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+
+	# --- the API: /api/* only (the /api-keys page is not caught) ---
+	handle /api/* {
+		header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		request_body {
+			max_size {$AITY_REQUEST_BODY_MAX}
+		}
+		reverse_proxy backend:8000
+	}
+
+	# --- hashed build files: cached for a year; a missing one is a 404, never index.html ---
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# --- everything else: a file from /srv, else index.html (the Vue router's page routes) ---
+	handle {
+		root * /srv
+		header Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}
