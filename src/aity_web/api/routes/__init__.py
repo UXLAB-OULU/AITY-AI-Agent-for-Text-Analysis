@@ -8,6 +8,7 @@ from aity_web.api.routes import (
     auth,
     comparisons,
     documents,
+    export,
     health,
     jobs,
     providers,
@@ -27,6 +28,7 @@ api_router.include_router(documents.router)
 api_router.include_router(analyses.router)
 api_router.include_router(comparisons.router)
 api_router.include_router(syntheses.router)
+api_router.include_router(export.router)
 api_router.include_router(jobs.router)
 
 __all__ = ["API_PREFIX", "api_router"]

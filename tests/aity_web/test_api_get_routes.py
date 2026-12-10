@@ -42,6 +42,7 @@ READ_ONLY_GET_PATHS = {
     "/api/v1/syntheses/{synthesis_id}",
     "/api/v1/jobs/{job_id}",
     "/api/v1/sessions/{session_id}/jobs",
+    "/api/v1/sessions/{session_id}/export",  # builds the zip in memory, writes nothing
 }
 
 #: Values tried for each path parameter: existing rows, missing rows and invalid input.

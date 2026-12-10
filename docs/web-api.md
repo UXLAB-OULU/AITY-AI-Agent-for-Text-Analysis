@@ -44,7 +44,8 @@ Every route is under `/api/v1`:
 - `GET /api/v1/sessions/{id}/analyses`, `GET /api/v1/documents/{id}/analyses`, `GET` and `DELETE /api/v1/analyses/{id}`, read, list and delete stored analyses (see [analysis results](analysis-results.md));
 - `/api/v1/sessions/{id}/comparisons` and `/api/v1/comparisons/{id}` (with `/retry`), start, list, read, retry and delete comparisons (see [comparison](comparison.md));
 - `/api/v1/sessions/{id}/syntheses` and `/api/v1/syntheses/{id}` (with `/retry`), the same for syntheses (see [synthesis](synthesis.md));
-- `GET` and `DELETE /api/v1/jobs/{id}`, `GET /api/v1/sessions/{id}/jobs`, poll, cancel and list jobs (see [jobs](jobs.md)).
+- `GET` and `DELETE /api/v1/jobs/{id}`, `GET /api/v1/sessions/{id}/jobs`, poll, cancel and list jobs (see [jobs](jobs.md));
+- `GET /api/v1/sessions/{id}/export?format=csv`, download the session as a zip of CSV files (see [export](export.md)).
 
 Collections hang under the session they belong to; a single row is addressed by its own id.
 

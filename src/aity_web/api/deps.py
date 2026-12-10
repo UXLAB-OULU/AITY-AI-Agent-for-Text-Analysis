@@ -18,6 +18,7 @@ from aity_web.services.apikey_service import ApiKeyService
 from aity_web.services.auth_service import AuthService
 from aity_web.services.comparison_service import ComparisonService
 from aity_web.services.document_service import DocumentService
+from aity_web.services.export_service import ExportService
 from aity_web.services.jobs import JobRunner
 from aity_web.services.session_service import SessionService
 from aity_web.services.synthesis_service import SynthesisService
@@ -64,6 +65,11 @@ def get_comparison_service(request: Request) -> ComparisonService:
 def get_synthesis_service(request: Request) -> SynthesisService:
     """Return the shared SynthesisService."""
     return get_runtime(request).synthesis_service
+
+
+def get_export_service(request: Request) -> ExportService:
+    """Return an ExportService on the shared unit of work (stateless, built per request)."""
+    return ExportService(get_runtime(request).uow_factory)
 
 
 def get_job_runner(request: Request) -> JobRunner:
@@ -119,6 +125,7 @@ DocumentServiceDep = Annotated[DocumentService, Depends(get_document_service)]
 AnalysisServiceDep = Annotated[AnalysisService, Depends(get_analysis_service)]
 ComparisonServiceDep = Annotated[ComparisonService, Depends(get_comparison_service)]
 SynthesisServiceDep = Annotated[SynthesisService, Depends(get_synthesis_service)]
+ExportServiceDep = Annotated[ExportService, Depends(get_export_service)]
 JobRunnerDep = Annotated[JobRunner, Depends(get_job_runner)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
@@ -129,6 +136,7 @@ __all__ = [
     "ComparisonServiceDep",
     "CurrentUser",
     "DocumentServiceDep",
+    "ExportServiceDep",
     "JobRunnerDep",
     "RegistryDep",
     "RuntimeDep",
@@ -141,6 +149,7 @@ __all__ = [
     "get_comparison_service",
     "get_current_user",
     "get_document_service",
+    "get_export_service",
     "get_job_runner",
     "get_registry",
     "get_runtime",
