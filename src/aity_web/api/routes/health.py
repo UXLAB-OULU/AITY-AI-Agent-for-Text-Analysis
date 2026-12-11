@@ -1,4 +1,4 @@
-"""Liveness and readiness probes for docker compose, nginx and deploy.yml."""
+"""Liveness and readiness probes for docker compose and for deploys."""
 
 from fastapi import APIRouter, Response
 

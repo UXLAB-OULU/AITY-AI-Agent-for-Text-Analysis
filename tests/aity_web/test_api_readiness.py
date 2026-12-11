@@ -52,7 +52,7 @@ def readiness(**kw) -> Readiness:
 
 async def get_ready(ready: Readiness | None) -> httpx.Response:
     app = create_app(Settings(), runtime=make_runtime(readiness=ready))
-    async with client_for(app) as client:  # no login: a probe for deploy.yml
+    async with client_for(app) as client:  # no login: a probe for deploys
         return await client.get("/api/v1/health/ready")
 
 
