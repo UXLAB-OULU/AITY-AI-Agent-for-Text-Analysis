@@ -1,0 +1,26 @@
+[importlinter]
+root_packages =
+    aity_web
+    aity_desktop
+include_external_packages = False
+
+[importlinter:contract:web-never-imports-desktop]
+name = aity_web must not import aity_desktop
+type = forbidden
+source_modules =
+    aity_web
+forbidden_modules =
+    aity_desktop
+[importlinter:contract:aity-web-layers]
+name = aity_web layers: api -> services -> repositories / llm -> models
+type = layers
+layers =
+    aity_web.api
+    aity_web.services
+    aity_web.repositories | aity_web.llm
+    aity_web.models
+ignore_imports =
+    # llm.types (provider names, TokenUsage) is the shared vocabulary that models
+    # and the table definitions use; nothing else in llm may be imported from below.
+    aity_web.models.* -> aity_web.llm.types
+    aity_web.db.tables -> aity_web.llm.types

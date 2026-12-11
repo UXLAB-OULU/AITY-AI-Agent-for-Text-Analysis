@@ -1,0 +1,19 @@
+# Build context for docker/backend and docker/web (repository root): only what they copy.
+.git
+.github
+.vscode
+.claude
+.env
+.env.*
+**/.venv*
+**/__pycache__
+**/*.pyc
+**/node_modules
+**/dist
+var
+tests
+python_test
+documentation
+docs
+paper-en.pdf
+src/aity_desktop

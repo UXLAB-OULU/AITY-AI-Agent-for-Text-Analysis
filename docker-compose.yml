@@ -1,0 +1,131 @@
+# AITY production stack (W8): web (Caddy + the built Vue app), backend (FastAPI), ollama
+# (AITY Built-in + the energy-estimation shim) and postgres. Only `web` publishes ports.
+# On Pouta: data on the attached volume (/media/volume), secrets in /opt/aity/secrets/ on
+# the VM's own disk, the database password in .env next to this file (gitignored, 0600).
+# Steps in docs/runbook.md; a local run adds compose.local.yml (docs/deployment.md).
+#
+#   docker compose up -d --build                           # build on the VM and (re)start
+#   docker compose run --rm backend alembic upgrade head   # migrations: an explicit step
+#   docker compose exec ollama ollama pull qwen3.5:4b      # the pinned Built-in model only
+#   docker compose logs -f backend                         # key=value lines (docs/logging.md)
+
+name: aity
+
+services:
+  postgres:
+    image: postgres:16-alpine            # major version pinned, same as compose.dev.yml
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aity
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (docs/runbook.md)}
+      POSTGRES_DB: aity
+      TZ: UTC
+    volumes:
+      - ${AITY_DATA_DIR:-/media/volume}/postgres:/var/lib/postgresql/data   # owner uid 70
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aity -d aity"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  ollama:
+    build: ./docker/ollama
+    init: true                  # tini as PID 1: forwards SIGTERM, reaps zombies
+    cgroup: private             # own cgroup namespace, so /sys/fs/cgroup/cpu.stat = this container
+    restart: unless-stopped
+    # 5 of the VM's 8 vCPUs; must match num_thread 5 in the Built-in models.json options
+    cpuset: "0-4"
+    environment:
+      OLLAMA_KEEP_ALIVE: "-1"         # never unload the model (no pre-warm)
+      OLLAMA_MAX_LOADED_MODELS: "1"   # only the pinned Built-in model
+      OLLAMA_NUM_PARALLEL: "1"        # one request at a time: the CPU-time estimate needs it
+    volumes:
+      - ${AITY_DATA_DIR:-/media/volume}/ollama:/root/.ollama   # model files
+    expose:                     # internal network only — never add `ports:` here
+      - "11434"
+      - "8788"
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "/opt/shim/venv/bin/python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8788/internal/track/health', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 60s      # the app waits up to 45 s for running jobs on shutdown
+    environment:
+      # the password is generated URL-safe (docs/runbook.md), so it needs no escaping here
+      AITY_DATABASE_URL: postgresql://aity:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/aity
+      AITY_MASTER_KEY_FILE: /run/secrets/master.key
+      AITY_JWT_SECRET_FILE: /run/secrets/jwt_secret
+      AITY_INVITE_CODE_FILE: /run/secrets/invite_code   # always set here: sign-up needs the code
+      AITY_UPLOADS_DIR: /data/uploads
+      AITY_MAX_UPLOAD_MB: ${AITY_MAX_UPLOAD_MB:-20}
+      AITY_OLLAMA_BASE_URL: http://ollama:11434         # native /api/chat; no /v1 suffix
+      AITY_OLLAMA_SHIM_URL: http://ollama:8788
+      AITY_OLLAMA_MODEL: ${AITY_OLLAMA_MODEL:-}          # empty = the catalogue default
+      AITY_API_DOCS: "0"
+      AITY_LOG_LEVEL: ${AITY_LOG_LEVEL:-INFO}
+      # uvicorn believes X-Forwarded-* only from the edge network, where only Caddy talks to it
+      FORWARDED_ALLOW_IPS: 172.30.250.0/24
+      TZ: UTC
+    secrets: [master.key, jwt_secret, invite_code]    # read-only files under /run/secrets/
+    volumes:
+      - ${AITY_DATA_DIR:-/media/volume}/uploads:/data/uploads   # owner uid 10001
+    expose:
+      - "8000"
+    networks: [internal, edge]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    healthcheck:                # liveness; /api/v1/health/ready is the full check (docs/readiness.md)
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web/Dockerfile
+    restart: unless-stopped
+    environment:
+      AITY_SITE_ADDRESS: ${AITY_SITE_ADDRESS:-aity.tungo-dev.com}
+      # Let's Encrypt production by default; the first deploy sets staging in .env
+      AITY_ACME_CA: ${AITY_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+      AITY_HSTS_MAX_AGE: ${AITY_HSTS_MAX_AGE:-86400}   # one day first
+      AITY_MAX_UPLOAD_MB: ${AITY_MAX_UPLOAD_MB:-20}     # Caddy's body limit = this + 5 MiB
+    ports:
+      - "80:80"
+      - "443:443"               # TCP only: HTTP/3 is off
+    volumes:
+      - ${AITY_DATA_DIR:-/media/volume}/caddy:/data    # certificates and the ACME account
+    networks: [edge]
+    depends_on:
+      - backend
+
+secrets:                        # VM root disk, not the volume (not in volume snapshots)
+  master.key:
+    file: /opt/aity/secrets/master.key
+  jwt_secret:
+    file: /opt/aity/secrets/jwt_secret
+  invite_code:
+    file: /opt/aity/secrets/invite_code
+
+networks:
+  internal: {}                  # postgres, ollama, backend
+  edge:                         # web and backend only
+    ipam:
+      config:
+        - subnet: 172.30.250.0/24

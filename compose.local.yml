@@ -1,0 +1,44 @@
+# Local full-stack run on a laptop (W8 group E): the production images on http://localhost,
+# without a certificate or HSTS, data under ./var/data and the dev secrets from var/secrets/.
+#
+#   python scripts/generate_dev_secrets.py      # once: master.key, jwt_secret, invite_code
+#   (add POSTGRES_PASSWORD to .env, see .env.example)
+#   docker compose -f docker-compose.yml -f compose.local.yml up -d --build
+#   docker compose -f docker-compose.yml -f compose.local.yml run --rm backend alembic upgrade head
+#   docker compose -f docker-compose.yml -f compose.local.yml exec ollama ollama pull qwen3.5:4b
+#   open http://localhost (not 127.0.0.1: Caddy answers the site address only)
+#
+# Needs at least 5 CPUs (the ollama cpuset "0-4"). Stop with `down`; `down -v` also deletes
+# the local database volume.
+
+name: aity-local
+
+services:
+  postgres:
+    volumes:                    # replaces the bind mount (same target): Postgres cannot
+      - aity-local-pg:/var/lib/postgresql/data   # chmod its data folder on a Windows bind mount
+
+  ollama:
+    volumes:
+      - ./var/data/ollama:/root/.ollama
+
+  backend:
+    volumes:
+      - ./var/data/uploads:/data/uploads
+
+  web:
+    environment:
+      AITY_SITE_ADDRESS: http://localhost       # plain HTTP: no certificate, no HSTS
+    volumes:
+      - ./var/data/caddy:/data
+
+secrets:
+  master.key:
+    file: ./var/secrets/master.key
+  jwt_secret:
+    file: ./var/secrets/jwt_secret
+  invite_code:
+    file: ./var/secrets/invite_code
+
+volumes:
+  aity-local-pg: {}

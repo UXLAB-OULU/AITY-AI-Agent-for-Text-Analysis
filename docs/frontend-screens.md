@@ -1,0 +1,56 @@
+# Screens and UI rules
+
+The layout follows NotebookLM: a home page of sessions, and a workspace per session with the documents on the left and results in the centre. The look follows the W7 wireframe (unslop version): neutral greys, a near-black primary colour, Inter.
+
+## Pages
+
+| Route | Page |
+|---|---|
+| `/login` | Log in / Create account; Create account always shows an "Invite code" field (the server decides whether it is needed; a wrong or missing code is shown under the field) |
+| `/` | Sessions home: grid or list, search by name in the browser, newest first as the API returns them |
+| `/sessions/:sid` | Workspace with the results list |
+| `/sessions/:sid/analyses/:aid`, `/comparisons/:cid`, `/syntheses/:yid` | Workspace with one result open; the tabs are hidden and a back link returns to the list |
+| `/api-keys` | API keys |
+
+Dialogs: Analyse, Compare, Synthesise, create/edit session, delete confirmation, API key entry.
+
+## Documents panel
+
+- Upload: a drop zone that also opens the file picker. PDF, DOCX and TXT up to 20 MB; the panel states that references sections are removed at upload. Type and size are checked in the browser first; a rejected file stays listed with its reason.
+- Each document is a row with its word count and a ⋮ menu (Analyse, Delete). Clicking the name only expands or collapses it. A document over the AITY Built-in word limit is marked.
+- Under each document: its analyses with a status tag (ok, partial, failed) and, for queued or running jobs, placeholder rows with the queue position and Cancel (queued only).
+- Only `ok` analyses have an active tick box; partial and failed ones explain why in a tooltip. Documents have no tick box.
+
+## Ticks, Compare and Synthesise
+
+- The ticks are one list in the workspace page. They stay while tabs change or a result is open, are cleared when the session changes and after a successful Compare or Synthesise. Ticks of analyses that are deleted or no longer ok drop out.
+- **Compare** is active with exactly 2 ticked analyses. Two analyses of one document are allowed; the dialog says it compares the models, not the content.
+- **Synthesise** is active with 2–5 ticked analyses from different documents. Otherwise it is inactive with a tooltip ("Pick at most one analysis per document" or "Synthesise takes 2–5 analyses").
+- With neither active, the bar shows "Select 2 to compare, 2–5 to synthesise".
+
+## Running work
+
+- Analysis is started from a document's menu only, one document per run.
+- The model list comes from `GET /providers`, grouped by provider. Below the choice: the latency hint, "Free · your text stays on our server" for AITY Built-in or "Needs your … API key" for a cloud model, and a link to API keys when no key is stored.
+- Before submit, the dialog warns when the document is longer than the model reads ("about 5,000 words; the rest is left out").
+- Queued and running jobs show only their queue position ("Next in line", "2 jobs ahead of you"); there is no time estimate.
+- A 429 shows "AITY Built-in runs 2 jobs per user at a time. Wait for one to finish."
+
+## Results
+
+- The centre list has tabs All, Analyses, Comparisons, Syntheses, with job cards on top and result cards newest first. A failed card with broken or cut-off output has Retry.
+- Analysis: summary, keywords, topics, the truncation warning, and a panel with energy, CO2e, tokens, time and words used, plus a methodology chip ("Estimated · EcoLogits" or "Estimated · CPU time") whose tooltip states how the estimate is made.
+- Comparison: the two inputs (live from their analyses, or "no longer available"), the summary, shared / only-in-A / only-in-B keywords and topics, and which input used more energy and emitted more CO2e.
+- Synthesis: the inputs with their energy, the synthesis text, shared keywords and topics, and the summed energy and CO2e; inputs without an estimate count as 0 and are named.
+
+## Results of an inactive Built-in model
+
+`GET /providers` lists only the AITY Built-in model the operator runs (ADR-009). A Built-in result made with another model is marked "view only": it can be opened, deleted and used as an input, but it offers no Retry. A new analysis of the document uses the active model.
+
+## Deleting
+
+Deleting an analysis or a document lists the comparisons and syntheses deleted with it. When jobs still use the data, the API answers 409 and the dialog switches to "Can't delete … yet", lists the blocking jobs it knows and offers Cancel job for queued ones; a running job has to finish first.
+
+## Lost jobs
+
+When polling answers 410 (the server restarted) or 404, the results are re-read first, then a message offers **Run again** with the same inputs and model.

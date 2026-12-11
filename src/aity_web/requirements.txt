@@ -1,0 +1,42 @@
+# Python 3.11 or newer (docs/python-version.md)
+# --- LLM provider SDKs ---
+openai
+anthropic
+google-genai
+
+# --- Sustainability ---
+ecologits[openai,anthropic,google-genai]
+
+pydantic
+
+httpx
+
+# --- Database ---
+sqlalchemy[asyncio]>=2.0,<2.1
+asyncpg>=0.29
+alembic>=1.16
+tzdata; sys_platform == "win32"   # zoneinfo data for alembic.ini's timezone = UTC
+
+# --- Security: Fernet for stored API keys ---
+cryptography>=42
+# --- Security: password hashing (maintained passlib fork; imports as passlib) ---
+libpass>=1.9.4
+bcrypt>=4.1
+
+# --- Web API: app server and login tokens ---
+fastapi>=0.115
+# [standard] adds uvloop/httptools and python-dotenv for --env-file
+uvicorn[standard]>=0.30
+PyJWT>=2.8
+# streaming multipart parser for document uploads (0.0.18+ fixes CVE-2024-53981)
+python-multipart>=0.0.18
+
+# [crypto] pulls in cryptography so owner-password-only (AES) PDFs can be opened
+pypdf[crypto]>=5.0
+# iter_inner_content() (paragraphs and tables in order) needs 1.1+
+python-docx>=1.1
+
+# --- for testing --- (keep last: the backend image drops this line and everything after it)
+pytest
+pytest-asyncio
+import-linter
