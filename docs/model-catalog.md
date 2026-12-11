@@ -13,7 +13,7 @@ A change to the shipped file changes the cache key version (see [cache key](cach
 
 ## One Built-in model at a time
 
-AITY Built-in runs a single model on the shared server. The operator picks it with `AITY_OLLAMA_MODEL` (default: the catalogue's default). The shipped file lists one Built-in model (`qwen3.5:4b`); switching to another means adding its entry, pulling it and restarting the service. Results made with a model that is no longer in the catalogue stay viewable but cannot be retried. Until the model is pulled the service starts, but the [readiness check](readiness.md) fails.
+AITY Built-in runs a single model on the shared server. The operator picks it with `AITY_OLLAMA_MODEL` (default: the catalogue's default; on the server it is set in `.env`, see the [runbook](runbook.md)). The shipped file lists one Built-in model (`qwen3.5:4b`); switching to another means adding its entry, pulling it and restarting the service. Results made with a model that is no longer in the catalogue stay viewable but cannot be retried. Until the model is pulled the service starts, but the [readiness check](readiness.md) fails.
 
 The Built-in entry carries the Ollama request options (context size, output cap 1024 tokens, 5 CPU threads, grammar mode); the server settings are in ADR-008 and [Ollama estimation shim](ollama-shim.md).
 

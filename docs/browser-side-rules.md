@@ -30,12 +30,22 @@ frame-ancestors 'none'
 - `frame-ancestors 'none'` stops other sites from framing the app (clickjacking).
 - In production (HTTPS, Caddy) the policy also carries `upgrade-insecure-requests`; the local preview leaves it out because it runs on plain HTTP.
 
-Rollout:
+## Other headers
 
-| When | Where | Mode |
+Caddy (`docker/web/Caddyfile`) enforces the policy above and adds:
+
+- `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` and `Permissions-Policy` (no camera, microphone or location) on every answer; the `Server` header is removed.
+- `/api/*` answers get the stricter `default-src 'none'; frame-ancestors 'none'`.
+- HSTS over HTTPS only, one day at first (`AITY_HSTS_MAX_AGE`), no `preload` (hard to undo once browsers have seen it).
+
+The local compose run on `http://localhost` gets the same headers without HSTS and `upgrade-insecure-requests`. `npm run preview` sends the policy as Report-Only. The Vite dev server sends no CSP: hot reload needs inline code and a websocket.
+
+## Routing and caching
+
+| Path | Answer | Cache |
 |---|---|---|
-| W7 | `npm run preview` (Vite's preview server) | `Content-Security-Policy-Report-Only` |
-| W8 | Caddy in front of the built app | enforced, plus `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`; `/api` answers get `default-src 'none'; frame-ancestors 'none'` |
-| W8 | Caddy with Let's Encrypt certificates | HSTS, starting with a short `max-age` and no `preload` (hard to undo once browsers have seen it) |
+| `/api/*` | forwarded to the backend (`/api-keys` is a page, not part of this) | – |
+| `/assets/*` | built files with a hash in the name; a missing one is 404 | one year, immutable |
+| anything else | the file if it exists, else `index.html` (the Vue router's pages) | `no-cache` |
 
-The Vite dev server sends no CSP: hot reload needs inline code and a websocket.
+`no-cache` on `index.html` means a new deploy is picked up at the next page load, while the hashed files never need rechecking.

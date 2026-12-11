@@ -27,7 +27,7 @@ No login is needed, like the liveness check.
 
 ## Who uses it
 
-- The W9 deployment workflow waits for `ready` after starting the containers.
+- The deploy script (W9) waits for `ready` after starting the containers; until then the operator checks it ([runbook](runbook.md)).
 - An operator after pulling a new Built-in model: until the model is pulled, the service starts but `pinned_model` fails (ADR-009).
 
 Not checked: the [estimation shim](ollama-shim.md) (the Ollama container's own health check covers it, and without it the estimate degrades instead of failing) and whether the service is shutting down.

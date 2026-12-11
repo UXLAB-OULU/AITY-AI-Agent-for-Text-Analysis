@@ -124,6 +124,7 @@ Design notes live in [`docs/`](docs/), one note per aspect. Code docstrings only
 
 **Deployment**
 - [Images and compose stack](docs/deployment.md)
+- [Runbook: operating the server](docs/runbook.md)
 
 ## How to use (desktop app)
 

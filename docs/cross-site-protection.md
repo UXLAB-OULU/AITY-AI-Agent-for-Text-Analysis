@@ -13,7 +13,7 @@ Every POST, PUT, PATCH and DELETE request passes an Origin check before it reach
 
 This closes what the `SameSite=Lax` login cookie leaves open: requests from sibling subdomains, and login CSRF (a victim being logged into an attacker's account). GET requests are not checked, which is why no GET route may change state. A test keeps a reviewed list of GET routes and fails when a new one appears; a second test calls every GET route (logged in, anonymous and with a stale cookie, with existing, missing and invalid path values) and fails if any stored data or uploaded file changed or a provider was called.
 
-Behind Caddy, run uvicorn with `--proxy-headers` and `--forwarded-allow-ips` set to the `web` container's network, so the server learns its public scheme from Caddy and from no one else. Browsers send `Sec-Fetch-Site` anyway, so same-origin requests pass either way.
+Behind Caddy, uvicorn runs with `--proxy-headers` and `FORWARDED_ALLOW_IPS` set (by compose) to the network that only Caddy and the backend share, so the server learns its public scheme from Caddy and from no one else. Browsers send `Sec-Fetch-Site` anyway, so same-origin requests pass either way.
 
 ## CORS
 

@@ -1,6 +1,6 @@
 # Secrets: master key, JWT secret and invite code
 
-The web service needs two secrets at startup, plus the sign-up invite code when it is configured. Both are read from files, never from environment variables, so they stay out of `docker inspect` and the process environment.
+The web service needs two secrets at startup (master key and JWT secret), plus the sign-up invite code when it is configured. Both are read from files, never from environment variables, so they stay out of `docker inspect` and the process environment.
 
 | Secret | Default file | Override | Rule |
 |---|---|---|---|
@@ -16,7 +16,9 @@ The web service needs two secrets at startup, plus the sign-up invite code when 
 
 ## Production
 
-The deploy job writes both files from the GitHub Actions `production` Environment to `/opt/aity/secrets/` (mode 0600) on Pouta, and docker compose mounts them read-only under `/run/secrets/`. See ADR-005.
+The three files are generated once on the Pouta VM, into `/opt/aity/secrets/` on the VM's own disk (not the attached volume), owned by the backend's uid with mode 0600. docker compose mounts them read-only under `/run/secrets/`. Only `master.key` has an offline copy, in the operator's password manager. The commands are in the [runbook](runbook.md).
+
+The database password is the exception to "files only": it is in `.env` on the VM, see [images and compose stack](deployment.md).
 
 ## Development and tests
 

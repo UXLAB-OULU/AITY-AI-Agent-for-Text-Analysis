@@ -1,6 +1,6 @@
 # Images and compose stack
 
-Production runs four containers on one CSC Pouta VM, built on the VM from this repository (no registry). `docker-compose.yml` at the repository root describes them.
+Production runs four containers on one CSC Pouta VM, built on the VM from this repository (no registry). `docker-compose.yml` at the repository root describes them. Setting up and operating the VM is in the [runbook](runbook.md).
 
 | Service | Image | Reaches | Published |
 |---|---|---|---|
