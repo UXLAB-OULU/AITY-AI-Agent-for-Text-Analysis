@@ -1,4 +1,4 @@
-"""PostgreSQL implementation of the comparison repository (ADR-010)."""
+"""PostgreSQL implementation of the comparison repository."""
 
 from __future__ import annotations
 

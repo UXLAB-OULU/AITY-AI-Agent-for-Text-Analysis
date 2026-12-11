@@ -8,7 +8,7 @@ export const MAX_UPLOAD_MB = 20
 /** File types the upload accepts. */
 export const UPLOAD_ACCEPT = '.pdf,.docx,.txt'
 
-/** The no-cost, server-hosted provider (ADR-009); the only one without an API key. */
+/** The no-cost, server-hosted provider; the only one without an API key. */
 export const BUILTIN_PROVIDER: ProviderName = 'ollama'
 
 /** AITY Built-in jobs one user may have queued or running at once (429 too_many_jobs). */
@@ -18,8 +18,8 @@ export const BUILTIN_JOBS_PER_USER = 2
 export const JOB_POLL_MS = 2000
 
 /**
- * Latency hint per `provider:model`, copied from models.json `latency_hint` (decision 14).
- * The API's own `latency_hint` field is not read; a model missing here shows no hint (decision 19).
+ * Latency hint per `provider:model`, copied from models.json `latency_hint`.
+ * The API's own `latency_hint` field is not read; a model missing here shows no hint.
  */
 export const LATENCY_HINTS: Readonly<Record<string, string>> = {
   'gemini:gemini-3.5-flash-lite': 'A few seconds',

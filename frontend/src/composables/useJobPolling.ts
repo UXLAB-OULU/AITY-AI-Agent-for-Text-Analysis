@@ -1,4 +1,4 @@
-// Poll queued and running jobs until they end (ADR-006: 202 Accepted + poll), for all three actions.
+// Poll queued and running jobs until they end (202 Accepted + poll), for all three actions.
 import { computed, getCurrentScope, onScopeDispose, ref } from 'vue'
 
 import { ApiError } from '@/api/client'

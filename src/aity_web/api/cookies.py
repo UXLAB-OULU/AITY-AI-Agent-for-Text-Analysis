@@ -1,4 +1,4 @@
-"""The login cookie __Host-aity_session: HttpOnly, Secure, SameSite=Lax, Path=/ (ADR-005 §3.4)."""
+"""The login cookie __Host-aity_session: HttpOnly, Secure, SameSite=Lax, Path=/."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Fit a document's text into a model's input limits before the prompt is rendered (ADR-007).
+"""Fit a document's text into a model's input limits before the prompt is rendered.
 
 Every analysis goes through fit_text(): the word cap (`max_input_words`, AITY Built-in only)
 and the token budget of the model's context window, the smaller one applying. A text over
@@ -142,7 +142,7 @@ def fit_text(text: str, limits: InputLimits) -> FitResult:
 
 
 def truncation_warning(used: int, total: int, name: str) -> str:
-    """The warning stored on a truncated row (ADR-007 decision 28)."""
+    """The warning stored on a truncated row."""
     return (
         f"Only the first {used:,} of {total:,} words were analysed; "
         f"the last {total - used:,} words were left out (input limit of {name})."

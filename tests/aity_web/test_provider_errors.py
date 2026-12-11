@@ -1,4 +1,4 @@
-"""ProviderError mapping (ADR-002 §7.7): real SDK exception objects -> kind."""
+"""ProviderError mapping: real SDK exception objects -> kind."""
 
 from __future__ import annotations
 

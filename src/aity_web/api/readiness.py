@@ -1,4 +1,4 @@
-"""Readiness checks behind GET /health/ready (ADR-006 W6 line, ADR-009 amendment).
+"""Readiness checks behind GET /health/ready.
 
 Four checks, run in parallel with a time limit each: the database answers `SELECT 1`,
 the Ollama server answers `/api/tags`, the pinned AITY Built-in model is listed there,

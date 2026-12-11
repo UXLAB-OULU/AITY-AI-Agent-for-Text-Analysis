@@ -1,4 +1,4 @@
-"""Background jobs (ADR-006): the job record, the in-memory job store and the job runner."""
+"""Background jobs: the job record, the in-memory job store and the job runner."""
 
 from __future__ import annotations
 
@@ -401,7 +401,7 @@ class InMemoryJobStore:
             del self._jobs[jid]
 
 
-# --- blocked deletes (ADR-006 §4.9) ---
+# --- blocked deletes ---
 
 
 async def ensure_unused(
@@ -454,7 +454,7 @@ class JobRunner:
         self._caps = dict(user_caps)
         self._clock = clock
         self._new_id = new_id
-        # FIFO for waiting tasks on Python 3.11+ (ADR-006 §3.3); created before any loop runs
+        # FIFO for waiting tasks on Python 3.11+; created before any loop runs
         self._semaphores = {p: asyncio.Semaphore(n) for p, n in self._limits.items()}
         self._tasks: dict[UUID, asyncio.Task[None]] = {}  # strong refs: no task is collected mid-run
         self._running: set[UUID] = set()

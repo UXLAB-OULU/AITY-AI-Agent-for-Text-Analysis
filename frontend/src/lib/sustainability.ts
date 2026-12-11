@@ -1,4 +1,4 @@
-// Methodology chip text and tooltip per estimation source (ADR-003); every figure is an estimate.
+// Methodology chip text and tooltip per estimation source; every figure is an estimate.
 import type { EstimationSource, SustainabilityComparison } from '@/api/types'
 
 import { formatCo2e, formatEnergy } from './format'

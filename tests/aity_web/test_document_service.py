@@ -1,4 +1,4 @@
-"""document_service on the in-memory unit of work (ADR-004 §7.5, §7.7)."""
+"""document_service on the in-memory unit of work."""
 
 from __future__ import annotations
 
@@ -106,7 +106,7 @@ def assert_describes_stored_text(storage, doc, expected: str) -> None:
 
 
 async def test_txt_references_are_removed_before_count_hash_and_store(store, storage, service):
-    """ADR-007 §4.5: extract, clean, remove references, count, hash, store."""
+    """Extract, clean, remove references, count, hash, store."""
     alice = await add_user(store)
     s = await make_session(store, alice.id)
     data = f"{BODY}  \r\n\r\n\r\n7. References:\r\n{REFS}\r\n".encode()

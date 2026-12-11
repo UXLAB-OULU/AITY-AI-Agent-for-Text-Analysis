@@ -1,4 +1,4 @@
-"""The identity fields a user-triggered retry may not change (ADR-006 §4.10)."""
+"""The identity fields a user-triggered retry may not change."""
 
 from __future__ import annotations
 

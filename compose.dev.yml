@@ -1,4 +1,4 @@
-# Development database for aity_web (ADR-004). Not the production stack:
+# Development database for aity_web. Not the production stack:
 # docker-compose.yml (W8) runs web (Caddy + the built frontend), backend,
 # ollama and postgres, with Postgres data on the Pouta volume
 # (/media/volume/postgres); compose.local.yml runs that stack on a laptop.

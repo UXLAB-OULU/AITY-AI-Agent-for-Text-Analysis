@@ -136,7 +136,7 @@ class OllamaProvider(BaseProviderAdapter):
             "num_ctx": kwargs.get("num_ctx") or self.default_num_ctx,
             "num_predict": kwargs.get("max_output_tokens") or self.default_max_output_tokens,
         }
-        if kwargs.get("num_thread") is not None:   # else Ollama picks the thread count (ADR-008)
+        if kwargs.get("num_thread") is not None:   # else Ollama picks the thread count
             options["num_thread"] = kwargs["num_thread"]
         for opt in _OPTIONS:
             if kwargs.get(opt) is not None:

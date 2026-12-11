@@ -1,4 +1,4 @@
-"""Provider adapters (ADR-002). Concrete adapters import their own SDKs."""
+"""Provider adapters. Concrete adapters import their own SDKs."""
 from aity_web.llm.providers.base import (
     FINISH_REASONS,
     BaseProviderAdapter,

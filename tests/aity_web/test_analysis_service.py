@@ -293,7 +293,7 @@ def test_default_registry_is_built_once(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_inactive_builtin_model_is_refused_before_the_shim(no_ecologits):
-    """ADR-009: an old session's Built-in model can be viewed, not re-run."""
+    """An old session's Built-in model can be viewed, not re-run."""
     reg = LLMProviderRegistry(catalog_with_inactive_builtin_model(), pinned={"ollama": "qwen3.5:4b"})
     oll = FakeOllama(_resp())
     reg.register(FakeOllama, factory=lambda: oll)

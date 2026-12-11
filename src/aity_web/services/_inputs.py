@@ -1,4 +1,4 @@
-"""Input analyses of comparisons and syntheses (ADR-010 §4.1, §4.2, §4.6): loading, submit
+"""Input analyses of comparisons and syntheses: loading, submit
 checks, the $inputs block for the prompt and the computed sustainability figures.
 """
 
@@ -196,7 +196,7 @@ def synthesis_block(inputs: Sequence[Input]) -> str:
     return json.dumps({"results": [_result_json(i) for i in inputs]}, ensure_ascii=False, indent=2)
 
 
-# --- computed sustainability figures (ADR-010 §4.6) ---
+# --- computed sustainability figures ---
 
 
 def _verdict(a: float, b: float) -> str:

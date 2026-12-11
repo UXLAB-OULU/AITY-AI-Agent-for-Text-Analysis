@@ -35,12 +35,12 @@ services:
     init: true                  # tini as PID 1: forwards SIGTERM, reaps zombies
     cgroup: private             # own cgroup namespace, so /sys/fs/cgroup/cpu.stat = this container
     restart: unless-stopped
-    # ADR-008: 5 of the VM's 8 vCPUs; must match num_thread 5 in the Built-in models.json options
+    # 5 of the VM's 8 vCPUs; must match num_thread 5 in the Built-in models.json options
     cpuset: "0-4"
     environment:
-      OLLAMA_KEEP_ALIVE: "-1"         # never unload the model (no pre-warm, ADR-008)
-      OLLAMA_MAX_LOADED_MODELS: "1"   # only the pinned Built-in model (ADR-009)
-      OLLAMA_NUM_PARALLEL: "1"        # one request at a time: the CPU-time estimate needs it (ADR-003)
+      OLLAMA_KEEP_ALIVE: "-1"         # never unload the model (no pre-warm)
+      OLLAMA_MAX_LOADED_MODELS: "1"   # only the pinned Built-in model
+      OLLAMA_NUM_PARALLEL: "1"        # one request at a time: the CPU-time estimate needs it
     volumes:
       - ${AITY_DATA_DIR:-/media/volume}/ollama:/root/.ollama   # model files
     expose:                     # internal network only — never add `ports:` here
@@ -59,7 +59,7 @@ services:
       context: .
       dockerfile: docker/backend/Dockerfile
     restart: unless-stopped
-    stop_grace_period: 60s      # the app waits up to 45 s for running jobs on shutdown (ADR-006)
+    stop_grace_period: 60s      # the app waits up to 45 s for running jobs on shutdown
     environment:
       # the password is generated URL-safe (docs/runbook.md), so it needs no escaping here
       AITY_DATABASE_URL: postgresql://aity:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/aity
@@ -70,7 +70,7 @@ services:
       AITY_MAX_UPLOAD_MB: ${AITY_MAX_UPLOAD_MB:-20}
       AITY_OLLAMA_BASE_URL: http://ollama:11434         # native /api/chat; no /v1 suffix
       AITY_OLLAMA_SHIM_URL: http://ollama:8788
-      AITY_OLLAMA_MODEL: ${AITY_OLLAMA_MODEL:-}          # empty = the catalogue default (ADR-009)
+      AITY_OLLAMA_MODEL: ${AITY_OLLAMA_MODEL:-}          # empty = the catalogue default
       AITY_API_DOCS: "0"
       AITY_LOG_LEVEL: ${AITY_LOG_LEVEL:-INFO}
       # uvicorn believes X-Forwarded-* only from the edge network, where only Caddy talks to it
@@ -104,7 +104,7 @@ services:
       AITY_SITE_ADDRESS: ${AITY_SITE_ADDRESS:-aity.tungo-dev.com}
       # Let's Encrypt production by default; the first deploy sets staging in .env
       AITY_ACME_CA: ${AITY_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
-      AITY_HSTS_MAX_AGE: ${AITY_HSTS_MAX_AGE:-86400}   # one day first (ADR-005 §6.6)
+      AITY_HSTS_MAX_AGE: ${AITY_HSTS_MAX_AGE:-86400}   # one day first
       AITY_MAX_UPLOAD_MB: ${AITY_MAX_UPLOAD_MB:-20}     # Caddy's body limit = this + 5 MiB
     ports:
       - "80:80"

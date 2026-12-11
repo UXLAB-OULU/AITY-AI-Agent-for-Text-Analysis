@@ -62,7 +62,7 @@ def _raw_set_cookie(response) -> str:
 
 
 def _assert_session_cookie(response) -> str:
-    """Check every attribute ADR-005 §3.4 asks for and return the token."""
+    """Check every attribute the login cookie needs and return the token."""
     morsel = _set_cookie(response)[SESSION_COOKIE]
     raw = _raw_set_cookie(response)
     assert "httponly" in raw and "secure" in raw and "samesite=lax" in raw
@@ -298,7 +298,7 @@ async def test_same_origin_browser_login_passes(client):
     assert response.status_code == 201
 
 
-# --- invite code (ADR-005 §3.3) ---
+# --- invite code ---
 
 INVITE = "invite-code-for-api-tests"
 

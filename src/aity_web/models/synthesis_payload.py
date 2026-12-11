@@ -1,5 +1,5 @@
 """The structured output the LLM generates for a synthesis of 2-5 analysis results, its
-provider-facing JSON schema and its checks (ADR-010 §4.3, §4.4).
+provider-facing JSON schema and its checks.
 """
 
 from __future__ import annotations

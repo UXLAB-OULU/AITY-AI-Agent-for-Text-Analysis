@@ -62,7 +62,7 @@ def test_shipped_builtin_models_use_small_prompts_and_benchmark_context():
 
 
 def test_shipped_builtin_model_has_the_w6_limits():
-    """ADR-007 / ADR-008: one Built-in model, 1024 output tokens, 5 threads, 5,000-word cap."""
+    """One Built-in model, 1024 output tokens, 5 threads, 5,000-word cap."""
     ollama = load_catalog(DEFAULT_MODELS_JSON).provider("ollama")
     (spec,) = ollama.models
     assert spec.id == "qwen3.5:4b"

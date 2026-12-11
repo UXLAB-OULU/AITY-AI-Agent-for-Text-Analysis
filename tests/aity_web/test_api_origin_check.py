@@ -1,4 +1,4 @@
-"""Origin-check middleware (ADR-005 §3.5) and the optional CORS list."""
+"""Origin-check middleware and the optional CORS list."""
 
 from __future__ import annotations
 

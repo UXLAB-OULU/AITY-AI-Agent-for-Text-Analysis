@@ -1,5 +1,5 @@
 // Log in / Create account form rules: field checks before sending, and which field an API
-// error belongs to (ADR-005 §3.3; the invite code is checked by the server first).
+// error belongs to (the invite code is checked by the server first).
 
 export type AccountMode = 'login' | 'register'
 export type AccountField = 'username' | 'password' | 'inviteCode' | 'form'

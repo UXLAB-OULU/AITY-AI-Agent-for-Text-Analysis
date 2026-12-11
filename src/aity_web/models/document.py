@@ -22,7 +22,7 @@ OriginalFilename = Annotated[
 class Document(BaseModel):
     """An uploaded file kept as text.
 
-    From W6 every type is stored as its final text: cleaned, references removed (ADR-007),
+    From W6 every type is stored as its final text: cleaned, references removed,
     UTF-8; char_count, word_count and text_sha256 describe that text. Documents uploaded
     before W6 keep extracted text (PDF, DOCX) or an exact copy (TXT) and have word_count None.
     """

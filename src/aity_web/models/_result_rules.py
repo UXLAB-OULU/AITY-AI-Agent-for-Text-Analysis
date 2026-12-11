@@ -7,9 +7,9 @@ from typing import Any, Literal
 
 ResultStatus = Literal["ok", "partial", "failed"]
 
-# Why a failed row failed. The first three are broken outputs a user may retry
-# (ADR-006 §4.10); "other" covers every other failure (provider error, content
-# filter, anything unclassified) and is not retryable.
+# Why a failed row failed. The first three are broken outputs a user may retry;
+# "other" covers every other failure (provider error, content filter, anything
+# unclassified) and is not retryable.
 FailureKind = Literal["invalid_json", "schema_mismatch", "length", "other"]
 FAILURE_KINDS: tuple[str, ...] = ("invalid_json", "schema_mismatch", "length", "other")
 RETRYABLE_FAILURE_KINDS: frozenset[str] = frozenset({"invalid_json", "schema_mismatch", "length"})

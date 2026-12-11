@@ -1,4 +1,4 @@
-"""Comparison and synthesis payloads: provider schemas, normalising and issue checks (ADR-010 §4.3, §4.4)."""
+"""Comparison and synthesis payloads: provider schemas, normalising and issue checks."""
 
 from __future__ import annotations
 

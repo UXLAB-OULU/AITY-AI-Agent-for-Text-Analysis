@@ -1,4 +1,4 @@
-"""Tests for the comparison and synthesis domain models (ADR-010 §4.3, §4.6, §4.7)."""
+"""Tests for the comparison and synthesis domain models."""
 
 from __future__ import annotations
 

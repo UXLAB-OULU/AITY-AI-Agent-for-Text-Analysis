@@ -1,4 +1,4 @@
-# AITY Built-in: Ollama + the energy-estimation shim (ADR-003 §7.4)
+# AITY Built-in: Ollama + the energy-estimation shim
 # Pin the tag you benchmarked against instead of `latest`.
 FROM ollama/ollama:latest
 

@@ -241,7 +241,7 @@ class DocumentOut(BaseModel):
 
 
 class ModelOut(BaseModel):
-    """A model the user may pick for a new analysis, with its input limits (ADR-007).
+    """A model the user may pick for a new analysis, with its input limits.
 
     max_input_words is the document word cap (AITY Built-in only); max_input_chars the
     characters of document text the token budget allows. None means no limit of that kind.
@@ -341,7 +341,7 @@ class AnalysisResultOut(BaseModel):
         )
 
 
-# --- comparisons and syntheses (ADR-010 §4.1, §4.10) ---
+# --- comparisons and syntheses ---
 
 
 def _distinct(ids: list[UUID]) -> list[UUID]:
@@ -497,7 +497,7 @@ class SynthesisOut(BaseModel):
         )
 
 
-# --- jobs (ADR-006) ---
+# --- jobs ---
 
 JobKindOut = Literal["analysis", "comparison", "synthesis"]
 JobStatusOut = Literal["queued", "running", "finished", "failed"]

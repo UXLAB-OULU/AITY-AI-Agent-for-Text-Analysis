@@ -1,4 +1,4 @@
-"""Analysis as a job (ADR-006 §4.3, §4.10): submit checks, start-of-job guards, failure_kind, retry."""
+"""Analysis as a job: submit checks, start-of-job guards, failure_kind, retry."""
 
 from __future__ import annotations
 

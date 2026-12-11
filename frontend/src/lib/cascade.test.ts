@@ -4,7 +4,7 @@ import { analysis, comparison, synthesis } from '@/test/factories'
 
 import { dependantsOfDocument, resultsBuiltOn } from './cascade'
 
-describe('delete cascade (ADR-010)', () => {
+describe('delete cascade', () => {
   const analyses = [analysis('a1', 'd1'), analysis('a2', 'd1'), analysis('b1', 'd2')]
   const comparisons = [comparison('c1', 'a1', 'b1'), comparison('c2', 'a2', 'b1')]
   const syntheses = [synthesis('y1', ['a2', 'b1'])]

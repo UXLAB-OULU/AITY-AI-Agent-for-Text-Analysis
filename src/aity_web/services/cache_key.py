@@ -26,7 +26,7 @@ def clean_text(raw: str) -> str:
 
 
 def count_words(text: str) -> int:
-    """Number of whitespace-separated words, as stored in documents.word_count (ADR-007)."""
+    """Number of whitespace-separated words, as stored in documents.word_count."""
     return len(text.split())
 
 

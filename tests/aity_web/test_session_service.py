@@ -1,4 +1,4 @@
-"""session_service on the in-memory unit of work (ADR-004 §7.7)."""
+"""session_service on the in-memory unit of work."""
 
 from __future__ import annotations
 

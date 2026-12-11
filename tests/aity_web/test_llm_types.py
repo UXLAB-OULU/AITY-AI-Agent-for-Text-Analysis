@@ -119,7 +119,7 @@ def test_assistant_message():
 
 
 def test_message_is_a_plain_dict():
-    # ADR-002 contract: complete(messages: list[dict]); adapters may pass it straight on.
+    # Contract: complete(messages: list[dict]); adapters may pass it straight on.
     m: Message = user_message("hi")
     assert type(m) is dict
 

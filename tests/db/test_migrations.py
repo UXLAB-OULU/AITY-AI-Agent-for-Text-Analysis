@@ -1,4 +1,4 @@
-"""Alembic migrations on a real PostgreSQL (ADR-004 §7.9), opt-in.
+"""Alembic migrations on a real PostgreSQL, opt-in.
 
 * upgrade head -> downgrade base -> upgrade head works on an empty database;
 * the migrated schema equals aity_web.db.tables (no drift between the
@@ -383,7 +383,7 @@ def test_database_refuses_bad_result_rows(at_head):
 
 def test_results_cascade_with_their_analyses(at_head):
     """Deleting an analysis deletes its comparisons and its synthesis_inputs links (the
-    synthesis row itself is the repository's job, ADR-010 §4.8)."""
+    synthesis row itself is the repository's job)."""
     url = at_head
     upgrade(url)
     alice, sid, did = uuid4(), uuid4(), uuid4()
@@ -422,7 +422,7 @@ def test_results_cascade_with_their_analyses(at_head):
     _run(go, url)
 
 
-# --- 0004: word counts for truncation (ADR-007) ---------------------------------------------
+# --- 0004: word counts for truncation ---------------------------------------------
 
 
 def _constraints(url, table) -> set[str]:

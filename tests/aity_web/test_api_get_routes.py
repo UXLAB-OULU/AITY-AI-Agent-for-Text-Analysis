@@ -1,4 +1,4 @@
-"""Every GET route is read-only (ADR-005 §3.5): reviewed list plus a walk that compares the store."""
+"""Every GET route is read-only: reviewed list plus a walk that compares the store."""
 
 from __future__ import annotations
 

@@ -6,7 +6,7 @@ import { job } from '@/test/factories'
 
 import { useJobPolling } from './useJobPolling'
 
-describe('useJobPolling (ADR-006: 202 + poll)', () => {
+describe('useJobPolling (202 + poll)', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 

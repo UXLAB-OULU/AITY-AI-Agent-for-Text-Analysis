@@ -14,7 +14,7 @@ const props = defineProps<{
   id: string
   error: string | null
   failureKind: FailureKind | null
-  /** Made with an inactive Built-in model (ADR-009): no retry. */
+  /** Made with an inactive Built-in model: no retry. */
   viewOnly?: boolean
 }>()
 

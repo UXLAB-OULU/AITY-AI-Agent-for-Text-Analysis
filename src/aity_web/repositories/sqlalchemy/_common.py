@@ -75,7 +75,7 @@ def dump_row(result: BaseModel, *, exclude: Collection[str] = ()) -> dict[str, A
 
 
 async def delete_syntheses_using(repo: SqlRepo, analysis_ids: Any) -> None:
-    """Delete the syntheses with an input among analysis_ids (ADR-010 §4.8).
+    """Delete the syntheses with an input among analysis_ids.
 
     analysis_ids is a list of ids or a SELECT of analysis ids. The synthesis_inputs CASCADE
     alone would leave the synthesis with fewer inputs, so this runs before the analyses go,

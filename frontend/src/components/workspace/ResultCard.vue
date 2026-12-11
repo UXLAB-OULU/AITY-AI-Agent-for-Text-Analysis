@@ -1,4 +1,4 @@
-<!-- Result card in the centre list; clicking it opens the result with its own URL (decision 10). -->
+<!-- Result card in the centre list; clicking it opens the result with its own URL. -->
 <script setup lang="ts">
 import Button from 'primevue/button'
 import Chip from 'primevue/chip'
@@ -54,7 +54,7 @@ const source = computed(() =>
   props.item.kind === 'analysis' ? props.item.row.sustainability.estimation_source : null,
 )
 
-/** Made with an inactive Built-in model (ADR-009): shown, never retried. */
+/** Made with an inactive Built-in model: shown, never retried. */
 const viewOnly = computed(() => providers.isInactiveModel(row.value.provider, row.value.model))
 
 const problem = computed(() => {

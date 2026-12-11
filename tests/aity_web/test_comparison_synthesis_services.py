@@ -1,4 +1,4 @@
-"""Comparison and synthesis services (ADR-010 §4.1-§4.9, ADR-006 §4.10): submit checks, the
+"""Comparison and synthesis services: submit checks, the
 job's run, computed figures, failure kinds, retry, start-of-job guards, blocked and cascading
 deletes, display.
 """
@@ -210,7 +210,7 @@ async def test_failed_rows_keep_their_failure_kind_and_figures(w, response, kind
     assert row.sustainability.more_energy == "A"  # figures stored on failed rows too
 
 
-# --- submit checks (ADR-010 §4.1) ---
+# --- submit checks ---
 
 
 async def test_submit_refuses_before_anything_is_queued(w):
@@ -358,7 +358,7 @@ async def test_delete_and_get(w):
     assert await w.comparisons() == []
 
 
-# --- retry (ADR-006 §4.10) ---
+# --- retry ---
 
 
 async def failed_comparison(w, response=BROKEN):

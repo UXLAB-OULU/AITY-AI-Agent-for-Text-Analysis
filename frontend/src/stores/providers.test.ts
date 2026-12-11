@@ -47,7 +47,7 @@ describe('providers store', () => {
     expect(store.builtinMaxWords()).toBe(5000)
   })
 
-  it('marks results of a Built-in model the operator no longer runs as view-only (ADR-009)', async () => {
+  it('marks results of a Built-in model the operator no longer runs as view-only', async () => {
     vi.spyOn(providersApi, 'list').mockResolvedValue(CATALOGUE)
     const store = useProvidersStore()
     expect(store.isInactiveModel('ollama', 'gemma3:4b')).toBe(false) // unknown until loaded

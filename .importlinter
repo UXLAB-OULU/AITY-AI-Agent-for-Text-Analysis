@@ -5,14 +5,14 @@ root_packages =
 include_external_packages = False
 
 [importlinter:contract:web-never-imports-desktop]
-name = aity_web must not import aity_desktop (ADR-001)
+name = aity_web must not import aity_desktop
 type = forbidden
 source_modules =
     aity_web
 forbidden_modules =
     aity_desktop
 [importlinter:contract:aity-web-layers]
-name = aity_web layers: api -> services -> repositories / llm -> models (ADR-005)
+name = aity_web layers: api -> services -> repositories / llm -> models
 type = layers
 layers =
     aity_web.api

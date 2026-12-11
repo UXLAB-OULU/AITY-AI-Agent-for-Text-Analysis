@@ -68,7 +68,7 @@ async def test_get_and_lists_newest_first(world):
 
 
 async def test_truncated_row_shows_its_words_and_warning(world):
-    """ADR-007: the UI shows truncation_warning; used_words is the number of words sent."""
+    """The UI shows truncation_warning; used_words is the number of words sent."""
     async with client_for(world.app) as alice, client_for(world.app) as bob:
         await world.setup(alice, bob)
         async with world.store.uow_factory() as uow:

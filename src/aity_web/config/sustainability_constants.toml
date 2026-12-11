@@ -1,4 +1,4 @@
-# AITY Built-in energy estimate — constants (ADR-003 §4, §7.5)
+# AITY Built-in energy estimate — constants
 # Read by the BACKEND (aity_web.services.aity_cpu_model); the ollama-container
 # shim only reports raw CPU-time readings, so changing a value here never
 # needs a new ollama image.

@@ -1,4 +1,4 @@
-"""remove_references(): the references section is cut at upload (ADR-007 §4.5)."""
+"""remove_references(): the references section is cut at upload."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def test_each_heading_is_cut(heading):
 
 
 def test_heading_list_is_the_adr_007_list():
-    """"Sources" is a known gap (ADR-007 §6), not on the list."""
+    """"Sources" is a known gap, not on the list."""
     assert REFERENCE_HEADINGS == (
         "references", "reference list", "literature cited", "bibliography", "works cited"
     )

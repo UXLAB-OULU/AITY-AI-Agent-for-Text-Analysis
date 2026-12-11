@@ -229,7 +229,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return job
   }
 
-  /** Re-run a failed result in place (ADR-006 §4.10). */
+  /** Re-run a failed result in place. */
   async function retry(kind: JobKind, id: string): Promise<JobOut> {
     const api = { analysis: analysesApi, comparison: comparisonsApi, synthesis: synthesesApi }[kind]
     const job = await api.retry(id)

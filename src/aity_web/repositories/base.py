@@ -158,7 +158,7 @@ class AnalysisRepository(ABC):
 
     @abstractmethod
     async def replace(self, *, user_id: UUID, result: AnalysisResult) -> AnalysisResult:
-        """Overwrite a stored result in place (a user-triggered retry, ADR-006 §4.10).
+        """Overwrite a stored result in place (a user-triggered retry).
 
         The row keeps its id, owner, session, document, provider, model and prompt variant;
         a result that differs in any of them raises ValueError. NotFoundError if the row is
@@ -183,7 +183,7 @@ class AnalysisRepository(ABC):
 
 
 class ComparisonRepository(ABC):
-    """Access to a user's comparison results (ADR-010)."""
+    """Access to a user's comparison results."""
 
     @abstractmethod
     async def add(self, *, user_id: UUID, result: ComparisonResult) -> ComparisonResult:
@@ -195,7 +195,7 @@ class ComparisonRepository(ABC):
 
     @abstractmethod
     async def replace(self, *, user_id: UUID, result: ComparisonResult) -> ComparisonResult:
-        """Overwrite a stored result in place (a user-triggered retry, ADR-006 §4.10).
+        """Overwrite a stored result in place (a user-triggered retry).
 
         The row keeps its id, owner, session, inputs, provider, model and prompt variant;
         a result that differs in any of them raises ValueError. NotFoundError if the row is
@@ -216,7 +216,7 @@ class ComparisonRepository(ABC):
 
 
 class SynthesisRepository(ABC):
-    """Access to a user's synthesis results (ADR-010)."""
+    """Access to a user's synthesis results."""
 
     @abstractmethod
     async def add(self, *, user_id: UUID, result: SynthesisResult) -> SynthesisResult:
@@ -228,7 +228,7 @@ class SynthesisRepository(ABC):
 
     @abstractmethod
     async def replace(self, *, user_id: UUID, result: SynthesisResult) -> SynthesisResult:
-        """Overwrite a stored result in place (a user-triggered retry, ADR-006 §4.10).
+        """Overwrite a stored result in place (a user-triggered retry).
 
         The row keeps its id, owner, session, inputs (same ids, same order), provider, model
         and prompt variant; a result that differs in any of them raises ValueError and the

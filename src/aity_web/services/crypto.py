@@ -116,7 +116,7 @@ def load_secrets(
 
 
 def load_invite_code(path: str | os.PathLike[str]) -> str:
-    """Read the sign-up invite code (ADR-005 §3.3): at least 20 characters, surrounding spaces stripped."""
+    """Read the sign-up invite code: at least 20 characters, surrounding spaces stripped."""
     source = Path(path)
     raw = _read_secret_file(source, "invite code")
     try:

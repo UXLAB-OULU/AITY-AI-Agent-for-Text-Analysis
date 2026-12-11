@@ -28,7 +28,7 @@ from aity_web.services.upload_storage import UploadStorage
 
 from _service_fixtures import TEST_BCRYPT_ROUNDS, StepClock
 
-BASE_URL = "https://test"  # https so the Secure cookie is sent (ADR-005 §6.8)
+BASE_URL = "https://test"  # https so the Secure cookie is sent
 PASSWORD = "correct horse battery"
 
 # one folder for the whole run, removed at exit; each runtime gets its own sub-folder

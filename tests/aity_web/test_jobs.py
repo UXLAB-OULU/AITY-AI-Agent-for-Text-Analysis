@@ -1,4 +1,4 @@
-"""JobRunner and InMemoryJobStore (ADR-006 §7.5): order, positions, caps, duplicates, cancel, TTL, shutdown."""
+"""JobRunner and InMemoryJobStore: order, positions, caps, duplicates, cancel, TTL, shutdown."""
 
 from __future__ import annotations
 

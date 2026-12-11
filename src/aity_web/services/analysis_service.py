@@ -94,7 +94,7 @@ class AnalysisOutcome:
     usage: TokenUsage = field(default_factory=TokenUsage)
     # failed outcomes only; None is stored as "other" (analyze() always sets it)
     failure_kind: FailureKind | None = None
-    # words sent to the model and the warning if the text was cut (ADR-007); None only
+    # words sent to the model and the warning if the text was cut; None only
     # for outcomes built outside analyze()
     used_words: int | None = None
     truncation_warning: str | None = None
@@ -122,7 +122,7 @@ async def analyze(
 ) -> AnalysisOutcome:
     """Analyse one document with the provider, model and prompt in config; retry adds the JSON-only suffix.
 
-    The text is first fitted into the model's input limits (ADR-007): a text over a limit
+    The text is first fitted into the model's input limits: a text over a limit
     keeps its beginning only, and the outcome records the words sent and the warning.
     """
     registry = registry or default_registry()
@@ -226,7 +226,7 @@ async def _shim_scope(shim: OllamaTrackShim | None) -> AsyncGenerator[OllamaTrac
         yield OllamaTrackShim(client)
 
 
-# --- run_analysis(): the stored-document path (ADR-004 §7.4) ---
+# --- run_analysis(): the stored-document path ---
 
 
 def outcome_to_result(
@@ -261,7 +261,7 @@ def outcome_to_result(
         sustainability=outcome.sustainability,
         content_hash=content_hash,
         cache_key_version=cache_key_version,
-        truncated=outcome.truncation_warning is not None,  # ADR-007
+        truncated=outcome.truncation_warning is not None,
         truncation_warning=outcome.truncation_warning,
         used_words=outcome.used_words,
         status=outcome.status,
@@ -272,7 +272,7 @@ def outcome_to_result(
     )
 
 
-#: JobFailure message per guard or execute error (ADR-006 §7.3); user-safe.
+#: JobFailure message per guard or execute error; user-safe.
 _JOB_FAILURES: tuple[tuple[type[Exception], str, str], ...] = (
     (ResultGoneError, "result_gone", "The result was deleted before the retry could finish."),
     (SessionGoneError, "session_gone", "The session was deleted before the job could finish."),
@@ -321,7 +321,7 @@ class AnalysisService:
         self._clock = clock
         self._new_id = new_id
 
-    # --- submit (ADR-006 §4.3): checks the user can act on, then a job ---
+    # --- submit: checks the user can act on, then a job ---
 
     async def submit_analysis(
         self, *, user_id: UUID, session_id: UUID, document_id: UUID, provider: str, model: str
@@ -343,7 +343,7 @@ class AnalysisService:
         )
 
     async def submit_retry(self, *, user_id: UUID, analysis_id: UUID) -> Job:
-        """Queue a retry of a failed row with a retryable failure_kind (ADR-006 §4.10)."""
+        """Queue a retry of a failed row with a retryable failure_kind."""
         runner = self._require_runner()
         async with self._uow_factory() as uow:
             row = await uow.analyses.get(user_id=user_id, analysis_id=analysis_id)
@@ -359,7 +359,7 @@ class AnalysisService:
             run=lambda: self._run_job(plan, retry_of=row.analysis_id),
         )
 
-    # --- run inline (ADR-004 §7.4): submit checks and execute without a runner ---
+    # --- run inline: submit checks and execute without a runner ---
 
     async def run_analysis(
         self, *, user_id: UUID, document_id: UUID, provider: str, model: str

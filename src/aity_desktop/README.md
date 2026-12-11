@@ -5,7 +5,7 @@ This package is the original AITY desktop application: a Tkinter UI with two ana
 
 ## Status: frozen
 
-Frozen since 2026-11-23, until a further decision (see ADR-001, revised 2026-11-23):
+Frozen since 2026-11-23, until a further decision:
 
 - Bug fixes only. No new features and no new providers.
 - The code was moved here unchanged from `src/`. Only the import paths changed
@@ -41,7 +41,7 @@ python -m unittest tests/unit_tests.py
 ## Sustainability tracking
 
 The desktop app keeps its original tracker: EcoLogits for Gemini runs and CodeCarbon for BERTs runs.
-The web service uses a different approach (ADR-003) and does not use CodeCarbon.
+The web service uses a different approach and does not use CodeCarbon.
 
 ## Bringing BERTs into the web service
 

@@ -1,4 +1,4 @@
-"""Account registration and password login (ADR-005)."""
+"""Account registration and password login."""
 
 from __future__ import annotations
 
@@ -99,7 +99,7 @@ class AuthService:
     ) -> None:
         """Create the service; builds the dummy hash once, at the configured cost.
 
-        With an invite_code, register() accepts only callers who give it (ADR-005 §3.3);
+        With an invite_code, register() accepts only callers who give it;
         None leaves registration open (development and tests).
         """
         if not MIN_ROUNDS <= bcrypt_rounds <= MAX_ROUNDS:

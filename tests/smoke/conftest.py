@@ -86,7 +86,7 @@ if live_enabled():
     # Before analysis_service builds its registry (on the first call).
     os.environ.setdefault("AITY_OLLAMA_BASE_URL", "http://localhost:11434")
     os.environ.setdefault("AITY_OLLAMA_SHIM_URL", "http://localhost:8788")
-    # AITY Built-in runs one pinned model (ADR-009): pin the one being smoke-tested.
+    # AITY Built-in runs one pinned model: pin the one being smoke-tested.
     if os.environ.get("AITY_SMOKE_MODEL_OLLAMA", "").strip():
         os.environ.setdefault("AITY_OLLAMA_MODEL", os.environ["AITY_SMOKE_MODEL_OLLAMA"].strip())
 else:

@@ -142,7 +142,7 @@ def test_non_selectable_model_still_resolves():
     assert registry.create("openai", "old").spec.selectable is False
 
 
-# --- AITY Built-in: one operator-chosen model (ADR-009) ---
+# --- AITY Built-in: one operator-chosen model ---
 
 
 

@@ -1,5 +1,5 @@
 """The flow shared by comparisons and syntheses: submit checks, the job's run, retry, read and
-delete (ADR-010 §4.9, ADR-006).
+delete.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ log = logging.getLogger(__name__)
 R = TypeVar("R", bound=BaseModel)  # the stored result row
 P = TypeVar("P", bound=BaseModel)  # the LLM payload
 
-#: JobFailure code and message per start-of-job guard or execute error (ADR-006 §7.3); user-safe.
+#: JobFailure code and message per start-of-job guard or execute error; user-safe.
 _JOB_FAILURES: tuple[tuple[type[Exception], str, str], ...] = (
     (ResultGoneError, "result_gone", "The result was deleted before the retry could finish."),
     (SessionGoneError, "session_gone", "The session was deleted before the job could finish."),
@@ -147,7 +147,7 @@ class MultiInputService(ABC, Generic[R, P]):
     ) -> R:
         """The row to store."""
 
-    # --- submit (ADR-010 §4.1, ADR-006 §4.3) ---
+    # --- submit ---
 
     async def _submit(
         self, *, user_id: UUID, session_id: UUID, analysis_ids: Sequence[UUID],
@@ -173,7 +173,7 @@ class MultiInputService(ABC, Generic[R, P]):
         )
 
     async def _submit_retry(self, *, user_id: UUID, row_id: UUID) -> Job:
-        """Queue a retry of a failed row with a retryable failure_kind (ADR-006 §4.10)."""
+        """Queue a retry of a failed row with a retryable failure_kind."""
         runner = self._require_runner()
         async with self._uow_factory() as uow:
             row = await self._repo(uow).get(user_id=user_id, **{self._id_arg: row_id})
@@ -295,7 +295,7 @@ class MultiInputService(ABC, Generic[R, P]):
             if not api_key:
                 raise MissingApiKeyError(f"no {config.provider} API key is saved for this account")
 
-        # --- 2. the LLM call, no transaction open, not measured (ADR-010 §4.6) ---
+        # --- 2. the LLM call, no transaction open, not measured ---
         created_at = self._clock()
         call: CallResult[P] = await structured_call(
             handle, api_key, prompt, payload_model=self.payload_model, schema=self._schema(),

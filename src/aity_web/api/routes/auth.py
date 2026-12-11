@@ -1,4 +1,4 @@
-"""Account routes: register, login, the current user and logout (ADR-005 §3.4)."""
+"""Account routes: register, login, the current user and logout."""
 
 from __future__ import annotations
 

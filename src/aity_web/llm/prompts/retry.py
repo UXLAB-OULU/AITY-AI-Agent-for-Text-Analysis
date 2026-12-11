@@ -1,4 +1,4 @@
-"""The fixed JSON-only suffix a user-triggered retry adds to the system prompt (ADR-006 §4.10)."""
+"""The fixed JSON-only suffix a user-triggered retry adds to the system prompt."""
 
 from __future__ import annotations
 

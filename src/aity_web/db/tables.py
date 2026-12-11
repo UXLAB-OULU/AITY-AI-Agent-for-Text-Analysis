@@ -57,7 +57,7 @@ def _result_checks(table: str) -> list[CheckConstraint]:
         CheckConstraint(
             "status = 'failed' OR token_usage IS NOT NULL", name=f"ck_{table}_token_usage"
         ),
-        # failed rows always carry a kind, other rows never do (ADR-006 §4.10)
+        # failed rows always carry a kind, other rows never do
         CheckConstraint(
             "(status = 'failed') = (failure_kind IS NOT NULL)", name=f"ck_{table}_failure_kind"
         ),
@@ -76,7 +76,7 @@ users = Table(
     Column("username", String(USERNAME_MAX), nullable=False),
     Column("password_hash", Text, nullable=False),
     Column("created_at", _tz(), nullable=False),
-    # logout (ADR-005): tokens issued before this are rejected; NULL = no logout yet
+    # logout: tokens issued before this are rejected; NULL = no logout yet
     Column("tokens_valid_after", _tz(), nullable=True),
     UniqueConstraint("username", name="uq_users_username"),  # case-sensitive
     CheckConstraint("username ~ '^[A-Za-z0-9]+$'", name="ck_users_username_chars"),
@@ -158,14 +158,14 @@ analysis_results = Table(
     # cache key: stored, never looked up in v1 (no analysis cache)
     Column("content_hash", String(64), nullable=False),
     Column("cache_key_version", Integer, nullable=False),
-    # input handling (ADR-007); used_words NULL on rows from before W6 (migration 0004)
+    # input handling; used_words NULL on rows from before W6 (migration 0004)
     Column("used_words", Integer, nullable=True),
     Column("truncated", Boolean, nullable=False),
     Column("truncation_warning", Text, nullable=True),
     # audit
     Column("status", String(8), nullable=False),
     Column("error", Text, nullable=True),
-    Column("failure_kind", String(16), nullable=True),  # failed rows only (ADR-006 §4.10)
+    Column("failure_kind", String(16), nullable=True),  # failed rows only
     Column("created_at", _tz(), nullable=False),
     Column("finished_at", _tz(), nullable=False),
     ForeignKeyConstraint(
@@ -208,7 +208,7 @@ def _result_columns() -> list[Column]:
         Column("prompt_variant", String(NAME_MAX), nullable=False),
         Column("payload", JSONB(none_as_null=True), nullable=True),
         Column("token_usage", JSONB(none_as_null=True), nullable=True),
-        # computed from the input analyses (ADR-010 §4.6)
+        # computed from the input analyses
         Column("sustainability", JSONB(none_as_null=True), nullable=False),
         Column("status", String(8), nullable=False),
         Column("error", Text, nullable=True),
@@ -219,15 +219,15 @@ def _result_columns() -> list[Column]:
 
 
 def _analysis_fk(column: str, table: str) -> ForeignKey:
-    """An input link to an analysis: the dependent row goes with the analysis (ADR-010 §4.8)."""
+    """An input link to an analysis: the dependent row goes with the analysis."""
     return ForeignKey(
         "analysis_results.analysis_id", name=f"fk_{table}_{column}", ondelete="CASCADE"
     )
 
 
-# Comparisons (ADR-010): two input analyses on the row; deleting either input deletes
+# Comparisons: two input analyses on the row; deleting either input deletes
 # the comparison (database cascade). Inputs from the same session are checked by the
-# service, not by a foreign key (§4.8).
+# service, not by a foreign key.
 comparisons = Table(
     "comparisons",
     metadata,
@@ -257,9 +257,9 @@ Index(
 Index("ix_comparisons_analysis_a", comparisons.c.analysis_a_id)
 Index("ix_comparisons_analysis_b", comparisons.c.analysis_b_id)
 
-# Syntheses (ADR-010): 2-5 inputs in synthesis_inputs. The link CASCADE alone would
+# Syntheses: 2-5 inputs in synthesis_inputs. The link CASCADE alone would
 # leave a synthesis with fewer inputs, so the analyses and documents repositories
-# delete the dependent syntheses first (§4.8).
+# delete the dependent syntheses first.
 syntheses = Table(
     "syntheses",
     metadata,
@@ -302,7 +302,7 @@ synthesis_inputs = Table(
 )
 Index("ix_synthesis_inputs_analysis", synthesis_inputs.c.analysis_id)
 
-# BYOK keys (ADR-005): one Fernet token per user and cloud provider
+# BYOK keys: one Fernet token per user and cloud provider
 user_api_keys = Table(
     "user_api_keys",
     metadata,

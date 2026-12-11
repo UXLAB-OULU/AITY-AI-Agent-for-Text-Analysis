@@ -11,19 +11,19 @@ pydantic
 
 httpx
 
-# --- Database (ADR-004) ---
+# --- Database ---
 sqlalchemy[asyncio]>=2.0,<2.1
 asyncpg>=0.29
 alembic>=1.16
 tzdata; sys_platform == "win32"   # zoneinfo data for alembic.ini's timezone = UTC
 
-# --- Security (ADR-005): Fernet for stored API keys ---
+# --- Security: Fernet for stored API keys ---
 cryptography>=42
-# --- Security (ADR-005): password hashing (maintained passlib fork; imports as passlib) ---
+# --- Security: password hashing (maintained passlib fork; imports as passlib) ---
 libpass>=1.9.4
 bcrypt>=4.1
 
-# --- Web API (ADR-005): app server and login tokens ---
+# --- Web API: app server and login tokens ---
 fastapi>=0.115
 # [standard] adds uvloop/httptools and python-dotenv for --env-file
 uvicorn[standard]>=0.30

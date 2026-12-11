@@ -57,7 +57,7 @@ class DocumentService:
     ) -> Document:
         """Store an uploaded PDF, DOCX or TXT in a session and return the new document.
 
-        Order (ADR-007 §4.5): extract, clean_text(), remove references, count words, hash,
+        Order: extract, clean_text(), remove references, count words, hash,
         store. The stored file is exactly the final text, so text_sha256, char_count and
         word_count all describe it.
         """

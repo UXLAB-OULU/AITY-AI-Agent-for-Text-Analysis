@@ -1,4 +1,4 @@
-"""Comparison service: two ok analyses of one session compared by an LLM (ADR-010)."""
+"""Comparison service: two ok analyses of one session compared by an LLM."""
 
 from __future__ import annotations
 

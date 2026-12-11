@@ -1,4 +1,4 @@
-"""Domain models (ADR-004 §7.1): User, Session, Document, AnalysisResult, UserApiKey."""
+"""Domain models: User, Session, Document, AnalysisResult, UserApiKey."""
 
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -262,7 +262,7 @@ def test_failed_row_may_keep_usage():
         {"cache_hit": True},                                       # API-only field
         {"served_from_analysis_id": uuid4()},                      # removed: no analysis cache in v1
         {"payload": {**PAYLOAD, "notes": "x"}},                    # strict payload
-        {"used_words": 0},                                         # ADR-007: at least one word
+        {"used_words": 0},                                         # at least one word
         {"truncated": True, "truncation_warning": "cut"},          # truncated needs used_words
         {"truncated": True, "used_words": 10},                     # ... and the warning
     ],

@@ -1,4 +1,4 @@
-<!-- Analyse one document (decision 7): model choice, input-limit warning, then 202 + polling. -->
+<!-- Analyse one document: model choice, input-limit warning, then 202 + polling. -->
 <script setup lang="ts">
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
@@ -30,7 +30,7 @@ watch(visible, (open) => {
   if (open) error.value = null
 })
 
-/** Warn before submit when the text is above the model's input limit (ADR-007; the rest is left out). */
+/** Warn before submit when the text is above the model's input limit (the rest is left out). */
 const overLimit = computed(() => {
   const doc = props.document
   if (!doc || !choice.value) return null

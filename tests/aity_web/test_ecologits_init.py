@@ -35,7 +35,7 @@ def test_importing_the_module_does_not_patch():
 
 
 def test_only_one_ecologits_init_call_site():
-    """EcoLogits.init() appears only in services/sustainability.py (ADR-003 §7.3)."""
+    """EcoLogits.init() appears only in services/sustainability.py."""
     allowed = REPO / "src/aity_web/services/sustainability.py"
     roots = [REPO / "src/aity_web", REPO / "web_ui", REPO / "scripts"]
     offenders = [

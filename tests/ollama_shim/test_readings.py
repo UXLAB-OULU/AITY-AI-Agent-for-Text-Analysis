@@ -28,7 +28,7 @@ def test_allotted_vcpus(tmp_path, monkeypatch):
 
 
 def test_allotted_vcpus_respects_the_cpuset(tmp_path, monkeypatch):
-    """ADR-008: compose `cpuset: "0-4"` on an 8-vCPU VM reports 5, not 8; a smaller quota wins."""
+    """Compose `cpuset: "0-4"` on an 8-vCPU VM reports 5, not 8; a smaller quota wins."""
     monkeypatch.setattr(readings, "usable_cpus", lambda: 5)
     (tmp_path / "cpu.max").write_text("max 100000\n")
     assert allotted_vcpus(tmp_path) == 5.0

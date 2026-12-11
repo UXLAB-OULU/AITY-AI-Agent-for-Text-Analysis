@@ -1,4 +1,4 @@
-<!-- Add or replace one provider's API key: masked input, sent once, never read back (ADR-005). -->
+<!-- Add or replace one provider's API key: masked input, sent once, never read back. -->
 <script setup lang="ts">
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'

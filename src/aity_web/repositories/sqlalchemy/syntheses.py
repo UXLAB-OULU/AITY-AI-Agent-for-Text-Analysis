@@ -1,4 +1,4 @@
-"""PostgreSQL implementation of the synthesis repository (ADR-010).
+"""PostgreSQL implementation of the synthesis repository.
 
 A synthesis is one syntheses row plus one synthesis_inputs row per input, in label
 order (position 0 is label "1").

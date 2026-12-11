@@ -1,7 +1,7 @@
 """A test catalogue: the shipped models.json plus a second, inactive AITY Built-in model.
 
 The shipped catalogue lists one Built-in model (W6: gemma3:4b removed), so tests of the
-"catalogued but not the operator's active model" case (ADR-009) add one here.
+"catalogued but not the operator's active model" case add one here.
 """
 
 from __future__ import annotations

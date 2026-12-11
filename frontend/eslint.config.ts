@@ -11,7 +11,7 @@ export default defineConfigWithVueTs(
   {
     name: 'app/rules',
     rules: {
-      // ADR-005 §6.6: LLM output and file names are untrusted, never rendered as HTML.
+      // LLM output and file names are untrusted, never rendered as HTML.
       'vue/no-v-html': 'error',
       'vue/multi-word-component-names': 'off',
     },

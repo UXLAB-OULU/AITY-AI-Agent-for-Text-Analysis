@@ -47,7 +47,7 @@ async def test_built_in_offers_only_its_active_model():
 
 
 async def test_word_cap_is_shown_for_built_in_only():
-    """ADR-007: the UI warns before submit from max_input_words; cloud models have none."""
+    """The UI warns before submit from max_input_words; cloud models have none."""
     by_name = {p["name"]: p for p in await _providers()}
     assert [m["max_input_words"] for m in by_name["ollama"]["models"]] == [5000]
     for name in ("gemini", "openai", "anthropic"):
@@ -55,7 +55,7 @@ async def test_word_cap_is_shown_for_built_in_only():
 
 
 async def test_character_budget_is_shown_for_every_model():
-    """ADR-007 decision 38: max_input_chars = token budget x 2.5 minus the analysis prompt."""
+    """max_input_chars = token budget x 2.5 minus the analysis prompt."""
     from aity_web.models.analysis_payload import llm_analysis_payload_schema
     from aity_web.services.truncation import (
         CHARS_PER_TOKEN, CHAT_TEMPLATE_TOKENS, prompt_overhead_chars,

@@ -1,4 +1,4 @@
-"""Background jobs (ADR-006): poll one job, cancel a queued one, list a session's jobs."""
+"""Background jobs: poll one job, cancel a queued one, list a session's jobs."""
 
 from __future__ import annotations
 

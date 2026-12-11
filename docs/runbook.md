@@ -19,11 +19,31 @@ Commands run on the VM as `ubuntu`, from `/opt/aity/app`, unless marked otherwis
 - **Deploy at quiet times.** Queued and running jobs are kept in memory and are lost when the backend restarts; users get "job lost" and start again ([background jobs](jobs.md)).
 - **Never** run `docker compose down -v` or delete anything under `/media/volume` to fix a problem.
 
+## Capacity
+
+The VM is flavor `standard.xxlarge` (8 vCPU, 31.2 GB RAM). Ollama uses 5 of the 8 vCPUs for the AITY Built-in model; the rest is left to the API, the database and the web container.
+
+AITY Built-in runs one job at a time: one Ollama request, one backend slot. What the server can do is therefore set by how long one job takes, not by the number of users; more users only make the queue longer ([background jobs](jobs.md)). Comparisons and syntheses on Built-in use the same slot (86 to 134 s measured). Cloud providers are not limited by it: Gemini took 8.4 s for the paper below.
+
+Measured on this VM with `qwen3.5:4b` and 5 threads: about 29 prompt tokens/s and 2.93 output tokens/s, so
+
+```text
+seconds per job = input tokens / 29 + output tokens / 2.93
+```
+
+| Document | Time per job | Jobs per hour |
+|---|---|---|
+| Short text | about 3 min | about 20 |
+| Paper of 5,000 words (the input cap) | about 6.6 min by the formula (357 s measured for 4,972 words: 7,836 tokens in, 370 out) | about 10 |
+| Slowest jobs | about 9 min | about 7 |
+
+A queued job waits for every job before it. At full load the Built-in model serves roughly 7 to 20 analyses an hour, whatever the number of accounts.
+
 ## One-time setup
 
 ### VM, security group, SSH
 
-- Flavor `standard.xxlarge` (8 vCPU), cgroup v2, Docker Engine with the Compose plugin; `ubuntu` can run `docker`.
+- Flavor `standard.xxlarge` (8 vCPU, 31.2 GB RAM), cgroup v2, Docker Engine with the Compose plugin; `ubuntu` can run `docker`.
 - Pouta security group, ingress only: 22/tcp (own address or university range if possible), 80/tcp and 443/tcp. Nothing else, in particular not 11434 or 8788.
 - SSH by key only. `sudo sshd -T | grep -Ei '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin)'` shows `no` (root: `no` or `without-password`).
 
@@ -127,6 +147,22 @@ If the last command lists a new migration, take a [snapshot](#snapshots) first. 
 ```
 
 The script stops before changing anything if the volume is not mounted. Otherwise it pulls, builds, migrates, restarts and waits for the ready check; if that does not pass, it prints the last answer and the end of the backend log. `bash scripts/deploy.sh --help` lists its settings and exit codes.
+
+### After an update
+
+The ready check covers the database, Ollama, the model and uploads only. Then check by hand, with an account of your own:
+
+1. Log in and open an existing session: its documents and results are there.
+2. Upload a short document and run one AITY Built-in analysis (a few minutes); it ends `ok` with an energy figure.
+3. Download the session's CSV export: a zip with five files.
+4. Browser headers are set:
+
+   ```bash
+   curl -sI https://aity.tungo-dev.com/ | grep -iE 'strict-transport|content-security|x-frame|x-content-type|referrer-policy|permissions-policy'
+   ```
+
+   Six lines.
+5. Delete the test document.
 
 ## Routine checks
 

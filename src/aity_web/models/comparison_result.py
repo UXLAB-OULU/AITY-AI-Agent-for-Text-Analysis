@@ -1,4 +1,4 @@
-"""Domain model of the persisted record of one comparison of two analysis results (ADR-010 §4.7)."""
+"""Domain model of the persisted record of one comparison of two analysis results."""
 
 from __future__ import annotations
 

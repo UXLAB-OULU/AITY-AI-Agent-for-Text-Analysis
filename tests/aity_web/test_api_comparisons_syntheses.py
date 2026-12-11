@@ -1,4 +1,4 @@
-"""Comparison and synthesis routes over HTTP (ADR-010 §4.1, §4.10): submit, poll, read, list,
+"""Comparison and synthesis routes over HTTP: submit, poll, read, list,
 retry, delete, the new 422 codes and the cascade from input deletes.
 """
 

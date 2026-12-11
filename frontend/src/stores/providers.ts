@@ -63,7 +63,7 @@ export const useProvidersStore = defineStore('providers', () => {
   }
 
   /**
-   * True for a result made with an AITY Built-in model the operator no longer runs (ADR-009):
+   * True for a result made with an AITY Built-in model the operator no longer runs:
    * the catalogue lists only the pinned model, so such results are view-only (no retry).
    */
   function isInactiveModel(providerName: string, modelId: string): boolean {

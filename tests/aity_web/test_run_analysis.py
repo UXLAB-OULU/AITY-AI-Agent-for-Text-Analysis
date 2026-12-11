@@ -1,4 +1,4 @@
-"""run_analysis(): upload -> analyse -> stored AnalysisResult (ADR-004 §7.4).
+"""run_analysis(): upload -> analyse -> stored AnalysisResult.
 
 In-memory unit of work, a real UploadStorage in tmp_path, ApiKeyService with
 FernetCipher, and the scripted adapters from test_analysis_service. No network,
@@ -305,7 +305,7 @@ async def test_text_file_reformatted_only_still_matches(world):
 
 
 async def test_document_uploaded_before_w6_still_runs(world):
-    """ADR-004 (Dec 9th): an old file (raw text, references kept, word_count None) still
+    """An old file (raw text, references kept, word_count None) still
     passes the hash check, because the analysis only re-applies clean_text()."""
     raw = "Old upload  \r\n\r\nBody text.\r\nReferences\r\n[1] A. Author. 2020.\r\n"
     did = uuid4()

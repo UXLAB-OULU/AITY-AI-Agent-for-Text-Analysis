@@ -1,4 +1,4 @@
-"""text_extraction and clean_text (ADR-004 §7.5, §7.6)."""
+"""text_extraction and clean_text."""
 
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ def test_txt_with_bom_is_accepted():
 
 
 def test_extract_keeps_references():
-    """The upload service removes them after extract() (ADR-007 §4.5); the acceptance
+    """The upload service removes them after extract(); the acceptance
     script relies on extract() keeping them."""
     text = " ".join(["Body"] * 50) + "\n\nReferences\n[1] A. Author. 2020."
     assert extract("n.txt", text.encode()).cleaned == text

@@ -1,6 +1,4 @@
-"""Synthesis service: 2-5 ok analyses of one session, one per document, combined by an LLM
-(ADR-010).
-"""
+"""Synthesis service: 2-5 ok analyses of one session, one per document, combined by an LLM."""
 
 from __future__ import annotations
 

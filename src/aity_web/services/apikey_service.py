@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 API_KEY_MAX = 512
 
-# key_hint rule (ADR-005 §6.1): first 8 + last 4 characters; keys shorter than
+# key_hint rule: first 8 + last 4 characters; keys shorter than
 # HINT_FULL_MIN keep only the last 4, so a hint never shows half of a short key.
 HINT_HEAD = 8
 HINT_TAIL = 4

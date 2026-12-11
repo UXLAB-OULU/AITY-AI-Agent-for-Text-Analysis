@@ -28,7 +28,7 @@ COPY src/aity_web ./src/aity_web
 USER 10001:10001
 EXPOSE 8000
 
-# One worker: jobs are kept in memory (ADR-006). FORWARDED_ALLOW_IPS (set by compose) names
+# One worker: jobs are kept in memory. FORWARDED_ALLOW_IPS (set by compose) names
 # the network Caddy is on, so only Caddy's X-Forwarded-* headers are believed. Requests are
 # logged by the app's request-ID middleware, not by uvicorn (docs/logging.md).
 CMD ["uvicorn", "aity_web.api.app:create_app", "--factory", \

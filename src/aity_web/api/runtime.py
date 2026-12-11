@@ -58,7 +58,7 @@ def build_runtime(settings: Settings) -> Runtime:
     storage.root.mkdir(parents=True, exist_ok=True)  # an unusable folder stops startup
     engine = make_engine(settings.database_url)  # validates the URL; nothing connects yet
     uow_factory = make_uow_factory(make_session_factory(engine))
-    runner = JobRunner()  # in-memory job store (ADR-006 §4.5)
+    runner = JobRunner()  # in-memory job store
     jobs = runner.store
     apikey_service = ApiKeyService(uow_factory, cipher, registry=registry, jobs=jobs)
     return Runtime(

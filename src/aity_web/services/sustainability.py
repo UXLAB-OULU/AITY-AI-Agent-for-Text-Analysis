@@ -117,7 +117,7 @@ class SustainabilityCollector:
             if provider in ECOLOGITS_ROWS:
                 return _from_ecologits(provider_response, latency)
             if provider == "ollama":
-                # provider_response.impacts is ignored on purpose (ADR-003 §7.3)
+                # provider_response.impacts is ignored on purpose
                 return _from_shim(ollama_track_result, latency)
             return SustainabilityMetrics.unavailable(
                 latency, [f"no estimation path for provider {provider!r}"]
@@ -165,7 +165,7 @@ def _from_ecologits(resp: ProviderResponse | None, latency: float) -> Sustainabi
     )
 
 
-#: estimate method -> estimate_status (ADR-003 §4 table)
+#: estimate method -> estimate_status
 _SHIM_STATUS = {"cpu_time": "ok", "wall_clock": "partial"}
 
 

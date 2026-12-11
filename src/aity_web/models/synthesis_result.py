@@ -1,4 +1,4 @@
-"""Domain model of the persisted record of one synthesis of 2-5 analysis results (ADR-010 §4.7)."""
+"""Domain model of the persisted record of one synthesis of 2-5 analysis results."""
 
 from __future__ import annotations
 

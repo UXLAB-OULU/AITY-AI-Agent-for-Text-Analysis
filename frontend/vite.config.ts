@@ -8,7 +8,7 @@ import { defineConfig } from 'vitest/config'
 // cookie and the Origin check work as in production).
 const apiTarget = process.env.AITY_API_URL ?? 'http://127.0.0.1:8000'
 
-// ADR-005 §6.6 policy with the W7 amendment (PrimeVue styled mode adds <style> tags).
+// Content security policy; style-src allows inline styles because PrimeVue's styled mode adds <style> tags.
 // Report-Only until Caddy enforces it (W8); not sent by the dev server (inline HMR code).
 // Caddy adds upgrade-insecure-requests on HTTPS; the plain-HTTP preview leaves it out.
 export const CONTENT_SECURITY_POLICY = [

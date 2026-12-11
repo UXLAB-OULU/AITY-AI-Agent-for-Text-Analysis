@@ -314,7 +314,7 @@ async def test_utc_needs_an_aware_time():
         mod.utc(datetime(2026, 12, 3, 10, 0))
 
 
-# --- invite code (ADR-005 §3.3) ---
+# --- invite code ---
 
 INVITE = "invite-code-for-tests-0001"
 

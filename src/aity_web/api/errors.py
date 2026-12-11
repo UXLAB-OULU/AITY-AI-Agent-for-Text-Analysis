@@ -59,7 +59,7 @@ from aity_web.services.text_extraction import (
 
 log = logging.getLogger(__name__)
 
-#: HTTP status per ProviderError.kind (ADR-005 §6.5).
+#: HTTP status per ProviderError.kind.
 PROVIDER_ERROR_STATUS: Mapping[str, int] = {
     "auth": 400,
     "rate_limit": 429,
@@ -91,7 +91,7 @@ DOCUMENT_REJECTED_CODES: Mapping[type[DocumentRejectedError], str] = {
 }
 
 
-#: Status and error code per job error (ADR-006 §7.3); the message is the error's own.
+#: Status and error code per job error; the message is the error's own.
 JOB_ERROR_ANSWERS: Mapping[type[JobError], tuple[int, str]] = {
     JobNotFoundError: (404, "job_not_found"),
     JobLostError: (410, "job_lost"),
@@ -204,7 +204,7 @@ async def _invalid_credentials(request: Request, exc: InvalidCredentialsError) -
 
 
 async def _invalid_invite_code(request: Request, exc: InvalidInviteCodeError) -> JSONResponse:
-    """Sign-up without the right invite code (ADR-005 §3.3); the message never repeats it."""
+    """Sign-up without the right invite code; the message never repeats it."""
     return error_response(403, "invalid_invite_code", "The invite code is missing or wrong.")
 
 

@@ -1,4 +1,4 @@
-"""Cache key: clean_text(), content_hash() and the CACHE_KEY_VERSION pins - ADR-004 §7.6.
+"""Cache key: clean_text(), content_hash() and the CACHE_KEY_VERSION pins
 
 PINNED TEST. When one of the pins below fails, the cache key of every stored
 row no longer describes what a new run would do. Fix it in ONE commit:
@@ -46,7 +46,7 @@ PINS: dict[int, dict[str, str]] = {
         "payload_schema": "626d2526e7f3d9adf0691682b03e2530b40f728ab2cbd9487951f0e25e41e294",
     },
     # 2: W6 models.json edits - gpt-5.4-nano context_window, Built-in max_output_tokens 1024,
-    #    num_thread 5, max_input_words 5000 and latency hint, gemma3:4b removed (ADR-007, ADR-008)
+    #    num_thread 5, max_input_words 5000 and latency hint, gemma3:4b removed
     2: {
         "clean_text": "Café — quantum\n\nLine two \n  indented\nlast",
         "text_sha256": "f739703305d574be36f471c6e96caafafc4a1990c714bdeb6ea3382ff0aba8a1",

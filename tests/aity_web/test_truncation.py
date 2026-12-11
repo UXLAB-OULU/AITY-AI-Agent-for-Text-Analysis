@@ -1,4 +1,4 @@
-"""fit_text() and the input limits of a model (ADR-007 §4, decisions 25-28)."""
+"""fit_text() and the input limits of a model."""
 
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ def test_only_trailing_whitespace_over_the_character_limit_is_not_a_cut():
     assert fit.text == "alpha beta" and fit.warning is None and fit.used_words == 2
 
 
-# --- fit_text: where the cut falls (decision 26) ---
+# --- fit_text: where the cut falls ---
 
 
 def test_cut_at_the_last_paragraph_break_before_the_word_cap():
@@ -128,7 +128,7 @@ def test_output_is_a_clean_prefix_and_the_same_on_every_run():
     assert fit_text(text, limits(words=100)) == first  # a retry repeats the cut
 
 
-# --- the warning (decision 28) ---
+# --- the warning ---
 
 
 def test_warning_text_has_thousands_separators():

@@ -1,5 +1,5 @@
-"""Backend CPU-time energy estimate (ADR-003 §4). Golden values from ADR-003 §12
-(qwen3.5:4b, resident 4.2 GB, all 8 vCPUs busy)."""
+"""Backend CPU-time energy estimate. Golden values for
+qwen3.5:4b (resident 4.2 GB, all 8 vCPUs busy)."""
 import pytest
 
 from aity_web.services import aity_cpu_model as m

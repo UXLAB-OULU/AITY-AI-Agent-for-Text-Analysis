@@ -51,7 +51,7 @@ class AnalysisResult(BaseModel):
     content_hash: Sha256Hex
     cache_key_version: int = Field(ge=1)
 
-    # Input handling (ADR-007): words sent to the model (None on rows from before W6);
+    # Input handling: words sent to the model (None on rows from before W6);
     # truncated when fewer than the document's words were sent, with the warning text
     used_words: int | None = Field(default=None, ge=1)
     truncated: bool = False
@@ -60,7 +60,7 @@ class AnalysisResult(BaseModel):
     # Audit
     status: AnalysisStatus
     error: str | None = None
-    failure_kind: FailureKind | None = None  # failed rows only; decides retry (ADR-006 §4.10)
+    failure_kind: FailureKind | None = None  # failed rows only; decides retry
     created_at: UtcDatetime
     finished_at: UtcDatetime
 

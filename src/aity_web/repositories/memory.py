@@ -482,7 +482,7 @@ def _newest_first(rows) -> list[AnalysisResult]:
 def _delete_analysis(state: _State, analysis_id: UUID) -> None:
     """Delete one result with the syntheses and comparisons that use it.
 
-    Mirrors Postgres: syntheses by the repository rule (ADR-010 §4.8), comparisons by the
+    Mirrors Postgres: syntheses by the repository rule, comparisons by the
     analysis_a_id / analysis_b_id CASCADE.
     """
     for yid in [y.synthesis_id for y in state.syntheses.values() if analysis_id in y.analysis_ids]:

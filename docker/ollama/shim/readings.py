@@ -26,7 +26,7 @@ def cpu_seconds_between(start_usec: int | None, end_usec: int | None) -> float |
 
 def allotted_vcpus(cgroup_dir: Path) -> float:
     """vCPUs this container may use: the CPUs it may run on (compose `cpuset:`), capped by
-    the compose `cpus:` quota if one is set (ADR-008 §7.3)."""
+    the compose `cpus:` quota if one is set."""
     vcpus = float(usable_cpus())
     try:
         quota, period = (cgroup_dir / "cpu.max").read_text().split()

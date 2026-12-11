@@ -12,7 +12,7 @@ from aity_web.models._types import DOMAIN_CONFIG, UtcDatetime
 CloudProviderName = Literal["gemini", "openai", "anthropic"]
 CLOUD_PROVIDER_NAMES: tuple[str, ...] = get_args(CloudProviderName)
 
-KEY_HINT_MAX = 12  # first 8 + last 4 characters (ADR-005 §6.1)
+KEY_HINT_MAX = 12  # first 8 + last 4 characters
 
 
 class UserApiKey(BaseModel):

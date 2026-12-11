@@ -378,7 +378,7 @@ async def test_unknown_route_and_wrong_method_use_the_shape():
     assert "GET" in response.headers["Allow"]
 
 
-# --- job errors (ADR-006 §7.3) ---
+# --- job errors ---
 
 
 async def test_every_job_error_has_its_status_and_code():

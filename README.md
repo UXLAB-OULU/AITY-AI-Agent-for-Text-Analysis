@@ -1,4 +1,7 @@
 # AITY
+
+> This project is a fork of [UXLAB-OULU/AITY-AI-Agent-for-Text-Analysis](https://github.com/UXLAB-OULU/AITY-AI-Agent-for-Text-Analysis). The original README follows unchanged. What this fork adds starts after the separator.
+
 AITY stands for **AI Agent for Text Analysis**.
 It is an R&D Project directed and produced by Dorina Rajanen and Mikko Rajanen at University of Oulu, INTERACT Research Group, UX Lab.
 
@@ -15,6 +18,85 @@ AITY – AI Agent for text analysis. AITY is a concept or project of automatic t
 -	Design and implement a simple user interface of the agent
 -	Document implementation options local versus public agent
 -	Experimental results on a given dataset
+
+## How to use
+
+> Written for the upstream layout. In this fork the desktop app moved to `src/aity_desktop/`: see [Running the legacy desktop app](#running-the-legacy-desktop-app).
+
+1. Download the repository:
+
+```
+git clone https://github.com/UXLAB-OULU/AITY-AI-Agent-for-Text-Analysis-
+```
+
+
+2. Enter the source directory:
+
+```
+cd AITY-AI-Agent-for-text-analysis-
+cd src
+```
+
+
+3. Create a python virtual environment
+
+Windows:
+
+```
+python -m venv venv
+```
+
+MacOs/Linux:
+
+```
+python3 -m venv venv
+
+```
+
+4. Activate the virtual environment
+
+Windows: 
+
+```
+venv\Scripts\activate.bat
+
+```
+
+MacOs/Linux:
+
+```
+source venv/bin/activate
+```
+
+5. Download dependencies
+
+```
+pip install -r requirements.txt
+
+```
+
+6. Run the program
+
+```
+python main.py
+
+```
+
+7. Enjoy!
+
+---
+
+## What this fork adds
+
+The original AITY is a single-user desktop app. This fork turns it into a multi-user web service and keeps the desktop app, frozen, next to it.
+
+- A FastAPI backend (`src/aity_web/`) and a Vue 3 frontend (`frontend/`).
+- PostgreSQL storage for accounts, sessions, documents and every analysis, comparison and synthesis, with Alembic migrations.
+- One interface for several language models: Gemini, OpenAI, Anthropic and AITY Built-in, a model hosted on the server with Ollama that needs no key.
+- Bring your own key: users store their provider keys encrypted; sign-up needs an invite code.
+- Analysis, two-document comparison and 2-5-document synthesis as background jobs, with retry, input truncation and CSV export.
+- An energy and CO2e estimate for every run (EcoLogits for cloud models, a CPU-time model for AITY Built-in).
+- A docker compose stack (Caddy, backend, Ollama, PostgreSQL) for CSC Pouta, with a runbook.
 
 ## Repository layout
 
@@ -59,6 +141,59 @@ tests/
 ```
 
 `pytest` runs `tests/aity_web` and `tests/ollama_shim` by default (see `pytest.ini`).
+
+## Running the legacy desktop app
+
+The desktop app is the original Tkinter program with its Gemini and BERTs modes. Its files moved from `src/` to `src/aity_desktop/`, and `main.py` became `__main__.py`, so it now starts as a package from the `src/` folder.
+
+1. Clone this fork and enter the source folder:
+
+```
+git clone https://github.com/becacabe2002/AITY-AI-Agent-for-Text-Analysis.git
+cd AITY-AI-Agent-for-Text-Analysis/src
+```
+
+2. Create and activate a virtual environment.
+
+Windows:
+
+```
+python -m venv venv
+venv\Scripts\activate.bat
+```
+
+MacOS/Linux:
+
+```
+python3 -m venv venv
+source venv/bin/activate
+```
+
+3. Install the desktop dependencies (the path changed):
+
+```
+pip install -r aity_desktop/requirements.txt
+```
+
+4. Run it from `src/` (it replaces `python main.py`):
+
+```
+python -m aity_desktop
+```
+
+Notes:
+
+- Gemini mode needs a Gemini API key, entered in the app. BERTs mode runs locally and downloads its models on first use (about 400-500 MB).
+- On Linux, Tkinter comes from the system (`python3-tk` on Debian and Ubuntu).
+- Settings are stored in `aity_desktop/user_data.json` and results under `aity_desktop/output/`; both are gitignored.
+- The desktop unit tests run from the repository root: `python -m unittest tests/unit_tests.py`.
+- The desktop app is frozen (bug fixes only); more in [`src/aity_desktop/README.md`](src/aity_desktop/README.md).
+
+## Running the web service
+
+- Locally with docker compose: [Images and compose stack](docs/deployment.md).
+- Backend development with a PostgreSQL container: [Development database](docs/development-database.md). Frontend development: [Frontend structure and how to run it](docs/frontend-structure.md).
+- In production on CSC Pouta: [Runbook](docs/runbook.md).
 
 ## Documentation
 
@@ -126,65 +261,15 @@ Design notes live in [`docs/`](docs/), one note per aspect. Code docstrings only
 - [Images and compose stack](docs/deployment.md)
 - [Runbook: operating the server](docs/runbook.md)
 
-## How to use (desktop app)
+## Future work
 
-1. Download the repository:
-
-```
-git clone https://github.com/UXLAB-OULU/AITY-AI-Agent-for-Text-Analysis-
-```
-
-
-2. Enter the source directory:
-
-```
-cd AITY-AI-Agent-for-text-analysis-
-cd src
-```
-
-
-3. Create a python virtual environment
-
-Windows:
-
-```
-python -m venv venv
-```
-
-MacOs/Linux:
-
-```
-python3 -m venv venv
-
-```
-
-4. Activate the virtual environment
-
-Windows: 
-
-```
-venv\Scripts\activate.bat
-
-```
-
-MacOs/Linux:
-
-```
-source venv/bin/activate
-```
-
-5. Download dependencies
-
-```
-pip install -r aity_desktop/requirements.txt
-
-```
-
-6. Run the program
-
-```
-python -m aity_desktop
-
-```
-
-7. Enjoy!
+- CI/CD pipeline with GitHub Actions (deploys are by hand with `scripts/deploy.sh` today).
+- A persistent job store, so that several workers can run and jobs survive a restart.
+- Rate limiting on login.
+- Automated volume snapshots and backups.
+- Envelope encryption and master key rotation for stored API keys.
+- JSON export (only CSV today).
+- Map-reduce summarising for documents longer than a model's input limit (they are cut today).
+- Allowlisted custom base URLs for OpenAI-compatible services such as OpenRouter.
+- An end-to-end check script that runs a deployment through real providers, and a measurement of API response times while a Built-in job runs.
+- To evaluate: compute the shared and different keywords and topics of comparisons in code and let the model write only the summary.

@@ -1,5 +1,5 @@
 # AITY web server (W8). Serves the built Vue app from /srv, forwards /api/* to the backend,
-# gets the HTTPS certificate and sets the browser headers (ADR-005 §6.6).
+# gets the HTTPS certificate and sets the browser headers.
 # Rules explained in docs/deployment.md, docs/browser-side-rules.md,
 # docs/cross-site-protection.md and docs/document-upload.md.
 #

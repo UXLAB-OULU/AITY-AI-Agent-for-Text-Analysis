@@ -1,4 +1,4 @@
-"""Truncation in the analysis path (ADR-007): analyze() fits the text, the row records it,
+"""Truncation in the analysis path: analyze() fits the text, the row records it,
 a retry repeats the cut, and documents from before W6 are counted at run time."""
 
 from __future__ import annotations

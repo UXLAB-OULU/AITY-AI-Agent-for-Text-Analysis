@@ -1,4 +1,4 @@
-"""Login tokens: HS256 JWTs with sub, iat, exp and iss (ADR-005 §3.4)."""
+"""Login tokens: HS256 JWTs with sub, iat, exp and iss."""
 
 from __future__ import annotations
 

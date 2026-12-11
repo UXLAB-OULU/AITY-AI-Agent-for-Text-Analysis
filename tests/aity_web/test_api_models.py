@@ -1,4 +1,4 @@
-"""Request/response models for sessions, documents and analyses (ADR-004 §7.8)."""
+"""Request/response models for sessions, documents and analyses."""
 
 from __future__ import annotations
 

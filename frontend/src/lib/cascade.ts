@@ -1,4 +1,4 @@
-// What a delete takes with it (ADR-010: comparisons and syntheses go with their input analyses).
+// What a delete takes with it (comparisons and syntheses go with their input analyses).
 import type { AnalysisResultOut, ComparisonOut, SynthesisOut } from '@/api/types'
 
 export interface Dependant {

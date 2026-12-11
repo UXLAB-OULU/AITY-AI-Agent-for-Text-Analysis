@@ -1,5 +1,5 @@
 """Normalising and issue checks for the keyword and topic-label lists of comparison and
-synthesis payloads (ADR-010 §4.3, §4.4).
+synthesis payloads.
 """
 
 from __future__ import annotations

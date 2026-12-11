@@ -51,7 +51,7 @@ class SustainabilityMetrics(BaseModel):
         )
 
 
-# --- computed figures of comparisons and syntheses (ADR-010 §4.6) ---
+# --- computed figures of comparisons and syntheses ---
 #
 # Built in code from the input analyses' stored metrics when the job starts;
 # the comparison or synthesis call itself is not measured. An input without an

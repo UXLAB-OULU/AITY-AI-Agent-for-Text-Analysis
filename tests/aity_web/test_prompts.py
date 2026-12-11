@@ -197,7 +197,7 @@ def test_every_catalogue_profile_renders():
         render_prompt("default_analysis", "x", profile=profile)
 
 
-# --- actions (ADR-010 §4.2) ---
+# --- actions ---
 
 INPUTS = '{"same_document": false, "results": []}'
 

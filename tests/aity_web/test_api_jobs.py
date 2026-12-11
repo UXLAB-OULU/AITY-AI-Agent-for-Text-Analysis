@@ -1,4 +1,4 @@
-"""Job routes over HTTP (ADR-006 §4.8, §4.9, §4.10): submit, poll, cancel, blocked deletes, retry."""
+"""Job routes over HTTP: submit, poll, cancel, blocked deletes, retry."""
 
 from __future__ import annotations
 

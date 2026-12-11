@@ -41,7 +41,7 @@ export function failureKindText(kind: string | null): string | null {
   }
 }
 
-/** Retry is offered only for broken or cut-off output (ADR-006 §4.10); `other` is not retryable. */
+/** Retry is offered only for broken or cut-off output; `other` is not retryable. */
 export function isRetryable(kind: string | null): boolean {
   return kind === 'invalid_json' || kind === 'schema_mismatch' || kind === 'length'
 }

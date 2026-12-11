@@ -1,4 +1,4 @@
-<!-- Delete confirmation listing what is deleted with it (ADR-010); a 409 switches to the blocked variant. -->
+<!-- Delete confirmation listing what is deleted with it; a 409 switches to the blocked variant. -->
 <script setup lang="ts">
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'

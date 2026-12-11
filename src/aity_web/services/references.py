@@ -1,4 +1,4 @@
-"""Remove the references section from a document's cleaned text at upload (ADR-007 §4.5)."""
+"""Remove the references section from a document's cleaned text at upload."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def remove_references(text: str) -> str:
     """Cut the text from the first references heading line that starts in its second half.
 
     `text` must already be cleaned (clean_text()); the result is cleaned too and never
-    empty. A text without such a line is returned unchanged. Known gaps (ADR-007 §6):
+    empty. A text without such a line is returned unchanged. Known gaps:
     headings not in REFERENCE_HEADINGS (e.g. "Sources") and a heading that shares its line
     with the first entry are not detected.
     """

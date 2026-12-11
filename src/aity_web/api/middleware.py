@@ -1,5 +1,5 @@
 """ASGI middleware: the request ID with one log line per request, and the Origin check
-for cross-site POST, PUT, PATCH and DELETE requests (ADR-005 §3.5)."""
+for cross-site POST, PUT, PATCH and DELETE requests."""
 
 from __future__ import annotations
 

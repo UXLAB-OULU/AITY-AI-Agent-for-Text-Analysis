@@ -1,4 +1,4 @@
-"""Repository contract suite (ADR-004 §7.9).
+"""Repository contract suite.
 
 Every test runs against each backend in BACKENDS, so the same tests prove the
 in-memory fakes behave like the database:
@@ -543,7 +543,7 @@ async def test_analysis_get_and_lists_newest_first(world):
 
 
 async def test_analysis_used_words_and_truncation_round_trip(world):
-    """ADR-007: used_words and the truncation fields come back as stored; None (rows from
+    """used_words and the truncation fields come back as stored; None (rows from
     before W6) stays None, and a retry's replace() writes them."""
     be, alice, _, _, doc, res = world
     warning = "Only the first 5,000 of 7,240 words were analysed; ..."
@@ -702,7 +702,7 @@ async def test_not_found_for_other_users_and_missing_rows(world, call, who):
         assert await uow.analyses.get(user_id=alice, analysis_id=res.analysis_id) == res
 
 
-# --- comparisons and syntheses (ADR-010) ---------------------------------------------------
+# --- comparisons and syntheses ---------------------------------------------------
 
 COMPARISON_PAYLOAD = {
     "summary": "Both cover X.\n\nOnly A covers Y.", "shared_keywords": ["x"],
@@ -862,7 +862,7 @@ async def test_add_checks_the_inputs(graph, kind):
             await repo.add(user_id=g.alice, result=ok)
 
 
-# --- replace (user-triggered retry, ADR-006 §4.10) ---
+# --- replace (user-triggered retry) ---
 
 
 async def _replace_case(g: Graph, kind: str):
@@ -940,7 +940,7 @@ async def test_replace_refuses_missing_foreign_and_changed_rows(graph, kind):
             user_id=g.alice, **{id_field: getattr(stored, id_field)}) == stored
 
 
-# --- deletion: results go with their inputs (ADR-010 §4.8) ---
+# --- deletion: results go with their inputs ---
 
 
 async def test_deleting_an_analysis_deletes_what_was_built_on_it(graph):
