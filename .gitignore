@@ -1,6 +1,10 @@
 python_test/
 __pycache__/
 *.pyc
-src/output/
-user_data.json
-.gitignore
+src/aity_desktop/output/
+**/user_data.json
+.venv*
+.env
+var/
+.vscode/
+.claude/
