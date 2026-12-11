@@ -1,6 +1,6 @@
 # Runbook: AITY on CSC Pouta
 
-Operating the production stack at `https://aity.tungo-dev.com`. What the four containers are is in [images and compose stack](deployment.md). This is a draft (W8); the update section is rewritten around a deploy script in W9.
+Operating the production stack at `https://aity.tungo-dev.com`. What the four containers are is in [images and compose stack](deployment.md).
 
 Commands run on the VM as `ubuntu`, from `/opt/aity/app`, unless marked otherwise. No secret value belongs in this file or anywhere else in the repository.
 
@@ -112,24 +112,21 @@ Password hashing (bcrypt cost 12) takes about 0.34 s per login on this flavor; t
 
 ## Update
 
-Until the W9 deploy script exists:
+At a quiet time (see [rules](#rules)). First look at what is coming:
 
 ```bash
 cd /opt/aity/app
-mountpoint /media/volume                                 # stop here if it fails
-git fetch && git log --oneline HEAD..origin/dev          # what is coming
+git fetch && git log --oneline HEAD..origin/dev
 git diff --stat HEAD origin/dev -- src/aity_web/db/migrations/versions
 ```
 
 If the last command lists a new migration, take a [snapshot](#snapshots) first. Then:
 
 ```bash
-git pull
-docker compose build
-docker compose run --rm backend alembic upgrade head
-docker compose up -d
-curl -s https://aity.tungo-dev.com/api/v1/health/ready ; echo     # every check "ok"
+./scripts/deploy.sh
 ```
+
+The script stops before changing anything if the volume is not mounted. Otherwise it pulls, builds, migrates, restarts and waits for the ready check; if that does not pass, it prints the last answer and the end of the backend log. `bash scripts/deploy.sh --help` lists its settings and exit codes.
 
 ## Routine checks
 
@@ -164,7 +161,7 @@ Delete old snapshots by hand. A snapshot holds the volume only: not `master.key`
 
 ## Restore a snapshot
 
-**Not yet tried on this VM.** Everything written after the snapshot is lost.
+Tried successfully on this VM (December 2026). Everything written after the snapshot is lost.
 
 1. Pouta UI → Volumes → Snapshots → create a **new volume** from the snapshot. Keep the old volume until the result is checked.
 2. `docker compose down && sudo umount /media/volume`
@@ -177,7 +174,7 @@ The restored database keeps the password it had at the snapshot. If `.env` diffe
 
 ## Roll back the code
 
-**Not yet tried on this VM.** Commits before the W8 compose stack (`0b7a3cc`) cannot be run this way.
+Tried successfully on this VM (December 2026). Commits before the W8 compose stack (`0b7a3cc`) cannot be run this way.
 
 ```bash
 git log --oneline -10
